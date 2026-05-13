@@ -6,6 +6,8 @@ Java 代码生成模块（格式模式）。
 - XxxData.java    — 数据 DTO 类（用户传入 List<XxxData> 填充数据）
 """
 
+from __future__ import annotations
+
 from datetime import datetime
 from pathlib import Path
 from collections import defaultdict
@@ -31,6 +33,13 @@ def _to_setter(field_name: str) -> str:
     return "set" + field_name[0].upper() + field_name[1:]
 
 
+def _get_field_name(col_idx: int, field_names: list[str] | None) -> str:
+    """获取字段名：优先用用户自定义"""
+    if field_names and col_idx < len(field_names) and field_names[col_idx]:
+        return field_names[col_idx]
+    return f"col{col_idx}"
+
+
 class FormatCodeGenerator:
     """格式 → POI 代码生成器"""
 
@@ -46,8 +55,13 @@ class FormatCodeGenerator:
     def generate_dto(self, doc: DocFormat, *,
                      class_name: str = "ExcelTemplate",
                      package_name: str = "com.example.dto",
+                     field_names: list[str] | None = None,
+                     col_types: dict[int, str] | None = None,
                      ) -> str:
         """生成数据 DTO 类"""
+        if col_types is None:
+            col_types = {}
+
         lines = [
             f"package {package_name};",
             "",
@@ -62,25 +76,24 @@ class FormatCodeGenerator:
         ]
 
         for c in range(doc.max_col):
-            field = f"col{c}"
-            jtype = "String"
-            lines.append(f"    private {jtype} {field};")
+            fname = field_names[c] if field_names and c < len(field_names) and field_names[c] else f"col{c}"
+            jtype = col_types.get(c, "String")
+            lines.append(f"    private {jtype} {fname};")
 
         lines.append("")
         lines.append(f"    public {class_name}Data() {{}}")
         lines.append("")
 
-        # getters/setters
         for c in range(doc.max_col):
-            field = f"col{c}"
-            getter = _to_getter(field)
-            setter = _to_setter(field)
-            jtype = "String"
+            fname = field_names[c] if field_names and c < len(field_names) and field_names[c] else f"col{c}"
+            getter = _to_getter(fname)
+            setter = _to_setter(fname)
+            jtype = col_types.get(c, "String")
             lines.append(f"    public {jtype} {getter}() {{")
-            lines.append(f"        return {field};")
+            lines.append(f"        return {fname};")
             lines.append("    }")
-            lines.append(f"    public void {setter}({jtype} {field}) {{")
-            lines.append(f"        this.{field} = {field};")
+            lines.append(f"    public void {setter}({jtype} {fname}) {{")
+            lines.append(f"        this.{fname} = {fname};")
             lines.append("    }")
             lines.append("")
 
@@ -92,6 +105,7 @@ class FormatCodeGenerator:
                           data_class: str = "ExcelTemplateData",
                           package_name: str = "com.example.export",
                           template_rows: int = 1,
+                          field_names: list[str] | None = None,
                           ) -> str:
         """生成 POI 模板类"""
         # 列宽
@@ -168,27 +182,28 @@ class FormatCodeGenerator:
         data_fields = []
         first_data_row = min(data_cells_grouped) if data_cells_grouped else template_rows
         for cell in data_cells_grouped.get(first_data_row, []):
+            fname = _get_field_name(cell.col, field_names)
             data_fields.append({
                 "col_index": cell.col,
                 "style_id": cell.style_id,
-                "field_name": f"col{cell.col}",
-                "getter": _to_getter(f"col{cell.col}"),
+                "field_name": fname,
+                "getter": _to_getter(fname),
                 "java_type": get_style_java_type(doc.styles, cell.style_id),
             })
 
         if not data_fields:
-            # fallback: 从模板行样式取
             for c in range(doc.max_col):
                 sid = 0
                 for cell in template_cells_grouped.get(0, []):
                     if cell.col == c:
                         sid = cell.style_id
                         break
+                fname = _get_field_name(c, field_names)
                 data_fields.append({
                     "col_index": c,
                     "style_id": sid,
-                    "field_name": f"col{c}",
-                    "getter": _to_getter(f"col{c}"),
+                    "field_name": fname,
+                    "getter": _to_getter(fname),
                     "java_type": get_style_java_type(doc.styles, sid),
                 })
 
@@ -250,12 +265,9 @@ def generate_format(doc: DocFormat, *,
                     class_name: str = "ExcelTemplate",
                     package_name: str = "com.example",
                     template_rows: int = 1,
+                    field_names: list[str] | None = None,
                     ) -> dict[str, str]:
-    """便捷接口：一次生成 DTO + Template
-
-    Returns:
-        {"dto": "...", "template": "...", "dto_name": "...", "template_name": "..."}
-    """
+    """便捷接口：一次生成 DTO + Template"""
     global _generator_fmt
     if _generator_fmt is None:
         _generator_fmt = FormatCodeGenerator()
@@ -266,10 +278,23 @@ def generate_format(doc: DocFormat, *,
     tpl_pkg = f"{package_name}.export"
     data_class = f"{class_name}Data"
 
-    dto_code = gen.generate_dto(doc, class_name=class_name, package_name=dto_pkg)
+    # 从数据区推断列类型
+    col_types: dict[int, str] = {}
+    data_start_row = template_rows
+    for cell in doc.cells:
+        if cell.row == data_start_row and cell.value is not None:
+            col_types[cell.col] = get_style_java_type(doc.styles, cell.style_id)
+    # 补充默认值
+    for c in range(doc.max_col):
+        col_types.setdefault(c, "String")
+
+    dto_code = gen.generate_dto(
+        doc, class_name=class_name, package_name=dto_pkg,
+        field_names=field_names, col_types=col_types,
+    )
     tpl_code = gen.generate_template(
         doc, class_name=class_name, data_class=data_class,
-        package_name=tpl_pkg, template_rows=template_rows,
+        package_name=tpl_pkg, template_rows=template_rows, field_names=field_names,
     )
 
     return {

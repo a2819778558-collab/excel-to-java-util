@@ -361,6 +361,7 @@ async def gen_format(request: Request):
     template_rows = body.get("template_rows", 1)
     class_name = body.get("class_name", "ExcelExport")
     package_name = body.get("package_name", "com.example")
+    field_names = body.get("field_names", None)
 
     found = list(TEMP_DIR.glob(f"{session_id}_*"))
     if not found:
@@ -369,7 +370,7 @@ async def gen_format(request: Request):
     doc = parse_format(str(found[0]), data_start_row=template_rows + 1)
     result = generate_format(
         doc, class_name=class_name, package_name=package_name,
-        template_rows=template_rows,
+        template_rows=template_rows, field_names=field_names,
     )
 
     code_cache[session_id] = result

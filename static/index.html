@@ -271,7 +271,17 @@ async function upload2(file) {
       }
       h+='</tr>';
     }
-    h+=`</tbody></table><div style="font-size:11px;margin-top:8px;color:#666;">Sheet: ${d.sheet_name} | ${d.max_col}列 | 模板行: ${d.template_rows} | 合并: ${d.merges.length}个 | 样式: ${d.styles.length}种</div>`;
+    h+=`</tbody></table>`;
+    // 字段名输入行
+    h+='<div style="margin-top:8px;font-size:11px;font-weight:600;color:#555;">字段名（用于 DTO 类）：</div>';
+    h+='<div style="display:flex;gap:4px;margin-top:4px;">';
+    for(let i=0;i<d.max_col;i++){
+      const name = d.cells_preview.find(x=>x.row===d.template_rows-1&&x.col===i);
+      const defaultName = name ? toFieldName(name.value) : `col${i}`;
+      h+=`<input class="fmt-field-input" data-col="${i}" value="${defaultName}" placeholder="col${i}" style="flex:1;padding:4px 6px;border:1px solid #1a73e8;border-radius:4px;font-size:11px;text-align:center;">`;
+    }
+    h+='</div>';
+    h+=`<div style="font-size:11px;margin-top:8px;color:#666;">Sheet: ${d.sheet_name} | ${d.max_col}列 | 模板行: ${d.template_rows} | 合并: ${d.merges.length}个 | 样式: ${d.styles.length}种</div>`;
     // 合并区域
     if(d.merges.length){h+='<div style="font-size:11px;margin-top:4px;">🔗 合并: ';d.merges.forEach(m=>h+=`<span class="style-tag">${m.label}</span>`);h+='</div>';}
     $('#formatPreview').innerHTML=h;
@@ -288,7 +298,8 @@ $('#generateBtn2').addEventListener('click',async()=>{
   try {
     const r=await fetch('/api/generate-format',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({session_id:sid2,template_rows:parseInt($('#templateRows2').value),
-        class_name:$('#className2').value,package_name:$('#packageName2').value})});
+        class_name:$('#className2').value,package_name:$('#packageName2').value,
+        field_names:[...document.querySelectorAll('.fmt-field-input')].map(s=>s.value.trim())})});
     if(!r.ok){const e=await r.json();throw new Error(e.detail)}
     const d=await r.json();
     $('#dtoCode').textContent=d.dto;$('#templateCode').textContent=d.template;
@@ -298,6 +309,17 @@ $('#generateBtn2').addEventListener('click',async()=>{
   }catch(e){$('#uploadStatus2').textContent='✗ '+e.message;$('#uploadStatus2').className='status error';b.textContent='🚀 生成 POI 代码';b.disabled=false}
 });
 
+function toFieldName(text) {
+  if (!text) return 'field';
+  // English/number → camelCase
+  if (/^[a-zA-Z0-9_ ]+$/.test(text)) {
+    const parts = text.toLowerCase().split(/[_\s]+/);
+    return parts[0] + parts.slice(1).map(p=>p[0].toUpperCase()+p.slice(1)).join('');
+  }
+  // Chinese → simple fallback
+  return 'col' + Math.abs(hashCode(text))%1000;
+}
+function hashCode(s) { let h=0; for(let i=0;i<s.length;i++)h=((h<<5)-h)+s.charCodeAt(i); return h; }
 function colLetter(i){return String.fromCharCode(65+i)}
 function esc(s){return s?String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'):''}
 </script>
