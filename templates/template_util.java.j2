@@ -1,0 +1,228 @@
+{# POI Excel 生成代码模板 #}
+package {{ package_name }};
+
+import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+
+import java.util.List;
+
+/**
+ * {{ class_name }} — Excel 模板生成器
+ * 根据格式模板自动生成 Excel 文件（含样式、合并单元格、动态数据填充）
+ *
+ * @author excel-to-java-util
+ * @date {{ generated_date }}
+ */
+public class {{ class_name }} {
+
+    /** Sheet 名称 */
+    private static final String SHEET_NAME = "{{ sheet_name }}";
+
+    /** 列数 */
+    private static final int COL_COUNT = {{ max_col }};
+
+    /** 模板行数（表头/固定行） */
+    private static final int TEMPLATE_ROWS = {{ template_rows }};
+
+    // ==================== 创建入口 ====================
+
+    /**
+     * 根据模板生成 Excel
+     *
+     * @param dataList 数据列表（按行顺序填充）
+     * @return 生成的 Workbook
+     */
+    public static Workbook create(List<{{ data_class }}> dataList) {
+        Workbook wb = new XSSFWorkbook();
+        Sheet sheet = wb.createSheet(SHEET_NAME);
+
+        // 设置列宽
+        setColumnWidths(sheet);
+
+        // 设置行高
+        setRowHeights(sheet, dataList);
+
+        // 创建样式
+        CellStyle[] styles = createStyles(wb);
+
+        // 创建模板行（表头/固定行）
+        createTemplateRows(sheet, styles);
+
+        // 填充数据行
+        fillDataRows(sheet, styles, dataList);
+
+        return wb;
+    }
+
+    // ==================== 列宽 ====================
+
+    private static void setColumnWidths(Sheet sheet) {
+{% for col, width in col_widths.items() %}
+        sheet.setColumnWidth({{ col }}, {{ width_units[col] }});  // 列 {{ col_letters[col] }}: {{ width }}pt
+{% endfor %}
+    }
+
+    // ==================== 行高 ====================
+
+    private static void setRowHeights(Sheet sheet, List<{{ data_class }}> dataList) {
+{% for row, height in row_heights.items() %}
+        // 模板行 {{ row }} 行高
+        {# 在 createTemplateRows 里设 #}
+{% endfor %}
+    }
+
+    // ==================== 样式定义 ====================
+
+    private static CellStyle[] createStyles(Workbook wb) {
+        CellStyle[] styles = new CellStyle[{{ styles|length }}];
+
+{% for style in styles %}
+        // ---- Style {{ style.style_id }} ----
+        {
+            CellStyle s{{ style.style_id }} = wb.createCellStyle();
+{% if style.font_bold or style.font_italic or style.font_size != 11 or style.font_name != 'Arial' %}
+            Font font{{ style.style_id }} = wb.createFont();
+            font{{ style.style_id }}.setFontName("{{ style.font_name }}");
+            font{{ style.style_id }}.setFontHeightInPoints((short) {{ style.font_size }});
+{% if style.font_bold %}
+            font{{ style.style_id }}.setBold(true);
+{% endif %}
+{% if style.font_italic %}
+            font{{ style.style_id }}.setItalic(true);
+{% endif %}
+{% if style.font_underline %}
+            font{{ style.style_id }}.setUnderline(Font.U_SINGLE);
+{% endif %}
+{% if style.font_color != '000000' %}
+            font{{ style.style_id }}.setColor(IndexedColors.{{ style.font_color_poi }}.getIndex());
+{% endif %}
+            s{{ style.style_id }}.setFont(font{{ style.style_id }});
+{% endif %}
+{% if style.fill_fg_color %}
+            s{{ style.style_id }}.setFillForegroundColor(IndexedColors.{{ style.fill_color_poi }}.getIndex());
+            s{{ style.style_id }}.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+{% endif %}
+{% if style.border_top != 'none' %}
+            s{{ style.style_id }}.setBorderTop(BorderStyle.THIN);
+{% endif %}
+{% if style.border_bottom != 'none' %}
+            s{{ style.style_id }}.setBorderBottom(BorderStyle.THIN);
+{% endif %}
+{% if style.border_left != 'none' %}
+            s{{ style.style_id }}.setBorderLeft(BorderStyle.THIN);
+{% endif %}
+{% if style.border_right != 'none' %}
+            s{{ style.style_id }}.setBorderRight(BorderStyle.THIN);
+{% endif %}
+{% if style.h_align != 'left' %}
+            s{{ style.style_id }}.setAlignment(HorizontalAlignment.{{ style.h_align|upper }});
+{% endif %}
+{% if style.v_align != 'center' %}
+            s{{ style.style_id }}.setVerticalAlignment(VerticalAlignment.{{ style.v_align|upper }});
+{% endif %}
+{% if style.wrap_text %}
+            s{{ style.style_id }}.setWrapText(true);
+{% endif %}
+{% if style.data_format %}
+            s{{ style.style_id }}.setDataFormat(wb.createDataFormat().getFormat("{{ style.data_format }}"));
+{% endif %}
+            styles[{{ style.style_id }}] = s{{ style.style_id }};
+        }
+{% endfor %}
+
+        return styles;
+    }
+
+    // ==================== 模板行 ====================
+
+    private static void createTemplateRows(Sheet sheet, CellStyle[] styles) {
+{% for row in template_cells %}
+        Row row{{ row.row }} = sheet.createRow({{ row.row }});
+{% if row.row in row_heights %}
+        row{{ row.row }}.setHeightInPoints({{ row_heights[row.row] }}f);
+{% endif %}
+{% for cell in row.cells %}
+        {
+            Cell c{{ cell.row }}_{{ cell.col }} = row{{ cell.row }}.createCell({{ cell.col }});
+            c{{ cell.row }}_{{ cell.col }}.setCellStyle(styles[{{ cell.style_id }}]);
+{% if cell.value is not none %}
+            c{{ cell.row }}_{{ cell.col }}.setCellValue("{{ cell.value|string|e }}");
+{% endif %}
+        }
+{% endfor %}
+{% endfor %}
+    }
+
+    // ==================== 合并单元格 ====================
+
+    private static void addMergedRegions(Sheet sheet, int dataCount) {
+{% for merge in merges %}
+{% if merge.start_row < template_rows %}
+        // 模板区合并
+        sheet.addMergedRegion(new CellRangeAddress(
+            {{ merge.start_row }}, {{ merge.end_row }},  // 行范围
+            {{ merge.start_col }}, {{ merge.end_col }}   // 列范围
+        ));
+{% else %}
+        // 数据区合并 — 每组数据都需要
+        for (int i = 0; i < dataCount; i++) {
+            int baseRow = TEMPLATE_ROWS + i;
+            sheet.addMergedRegion(new CellRangeAddress(
+                baseRow + {{ merge.start_row - template_rows }},
+                baseRow + {{ merge.end_row - template_rows }},
+                {{ merge.start_col }}, {{ merge.end_col }}
+            ));
+        }
+{% endif %}
+{% endfor %}
+    }
+
+    // ==================== 数据填充 ====================
+
+    private static void fillDataRows(Sheet sheet, CellStyle[] styles, List<{{ data_class }}> dataList) {
+        int dataCount = dataList.size();
+
+        // 先加合并区域
+        addMergedRegions(sheet, dataCount);
+
+        for (int i = 0; i < dataCount; i++) {
+            int rowIdx = TEMPLATE_ROWS + i;
+            {{ data_class }} data = dataList.get(i);
+            Row row = sheet.createRow(rowIdx);
+
+            // 设置行高
+{% for row_idx, height in data_row_heights.items() %}
+            // (数据区行高统一处理)
+{% endfor %}
+
+{% for field in data_fields %}
+            {
+                Cell cell = row.createCell({{ field.col_index }});
+                cell.setCellStyle(styles[{{ field.style_id }}]);
+{% if field.java_type == 'String' %}
+                if (data.{{ field.getter }}() != null) {
+                    cell.setCellValue(data.{{ field.getter }}());
+                }
+{% elif field.java_type == 'Integer' %}
+                if (data.{{ field.getter }}() != null) {
+                    cell.setCellValue(data.{{ field.getter }}());
+                }
+{% elif field.java_type == 'BigDecimal' %}
+                if (data.{{ field.getter }}() != null) {
+                    cell.setCellValue(data.{{ field.getter }}().doubleValue());
+                }
+{% elif field.java_type == 'Date' %}
+                if (data.{{ field.getter }}() != null) {
+                    cell.setCellValue(data.{{ field.getter }}());
+                }
+{% else %}
+                if (data.{{ field.getter }}() != null) {
+                    cell.setCellValue(String.valueOf(data.{{ field.getter }}()));
+                }
+{% endif %}
+            }
+{% endfor %}
+        }
+    }
+}

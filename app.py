@@ -1,12 +1,19 @@
 """
-Excel → Java 代码生成器 — FastAPI 服务 v2.0
+Excel → Java 代码生成器 — FastAPI 服务 v3.0
+
+功能1 — 解析模式：上传数据 Excel → Entity + Util + DDL SQL
+功能2 — 格式模式：上传模板 Excel → Template + DTO（POI 生成代码）
 
 端点：
-  GET  /                    → 前端上传页面
-  POST /api/upload          → 上传 Excel，自动检测表头 + 解析预览
-  POST /api/generate        → 生成 Java 代码（Entity + Util + DDL SQL）
-  GET  /api/download/{sid}/{kind} → 下载 .java / .sql 文件
+  POST /api/upload          → (功能1) 上传 Excel，自动检测表头 + 解析预览
+  POST /api/generate        → (功能1) 生成 Entity + Util + DDL SQL
+  POST /api/upload-format   → (功能2) 上传模板 Excel，解析格式
+  POST /api/generate-format → (功能2) 生成 Template + DTO
+  GET  /api/download/{sid}/{kind} → 下载代码文件
 """
+
+from parser_format import parse_format
+from generator_format import generate_format
 
 import os
 import shutil
@@ -227,26 +234,156 @@ async def gen_code(request: Request):
 
 @app.get("/api/download/{session_id}/{kind}")
 async def download_code(session_id: str, kind: str):
-    """下载生成的代码文件 (kind: entity / util / sql)"""
+    """下载生成的代码文件 (kind: entity / util / sql / dto / template)"""
     cached = code_cache.get(session_id)
     if not cached:
         raise HTTPException(404, "未找到生成的代码，请先生成")
 
-    if kind == "entity":
-        content, filename = cached["entity"], cached["entity_name"]
-    elif kind == "util":
-        content, filename = cached["util"], cached["util_name"]
-    elif kind == "sql":
-        content, filename = cached.get("sql", ""), cached.get("sql_name", "")
-        if not content:
-            raise HTTPException(404, "未生成 SQL")
-    else:
-        raise HTTPException(400, "kind 必须是 entity / util / sql")
+    kind_map = {
+        "entity":   ("entity", "entity_name"),
+        "util":     ("util", "util_name"),
+        "sql":      ("sql",   "sql_name"),
+        "dto":      ("dto",   "dto_name"),
+        "template": ("template", "template_name"),
+    }
+    if kind not in kind_map:
+        raise HTTPException(400, "kind 必须是 entity / util / sql / dto / template")
+
+    content_key, name_key = kind_map[kind]
+    content = cached.get(content_key, "")
+    filename = cached.get(name_key, "")
+    if not content:
+        raise HTTPException(404, f"未生成 {kind}")
 
     return PlainTextResponse(
         content=content,
         headers={"Content-Disposition": f"attachment; filename={filename}"},
     )
+
+
+# ==================== 功能2：格式模式 ====================
+
+@app.post("/api/upload-format")
+async def upload_format(
+    file: UploadFile = File(...),
+    template_rows: int = Form(default=1),
+):
+    """上传格式模板 Excel，返回格式解析预览
+
+    Returns:
+        { session_id, filename, sheet_name, max_col, max_row,
+          col_widths, merges, styles, cells_preview }
+    """
+    if not file.filename:
+        raise HTTPException(400, "请选择文件")
+
+    ext = Path(file.filename).suffix.lower()
+    if ext not in ('.xlsx', '.xlsm'):
+        raise HTTPException(400, "不支持的文件格式")
+
+    session_id = uuid.uuid4().hex[:12]
+    tmp_path = TEMP_DIR / f"{session_id}_{file.filename}"
+
+    try:
+        with open(tmp_path, "wb") as f:
+            shutil.copyfileobj(file.file, f)
+
+        doc = parse_format(str(tmp_path), data_start_row=template_rows + 1)
+    except Exception as e:
+        raise HTTPException(500, f"解析失败: {e}")
+
+    # 预览：只展示模板行（非数据行）
+    preview_cells = []
+    for cell in doc.cells:
+        if cell.row < template_rows and cell.value is not None:
+            preview_cells.append({
+                "row": cell.row, "col": cell.col,
+                "value": str(cell.value),
+                "style_id": cell.style_id,
+            })
+
+    # 样式摘要
+    styles_summary = []
+    for s in doc.styles:
+        parts = []
+        if s.font_bold: parts.append("加粗")
+        if s.font_size != 11: parts.append(f"{s.font_size}pt")
+        if s.fill_fg_color: parts.append(f"背景色#{s.fill_fg_color}")
+        if s.font_color != "000000": parts.append(f"字体#{s.font_color}")
+        parts.append(f"字体{s.font_name}")
+        styles_summary.append({
+            "style_id": s.style_id,
+            "summary": ", ".join(parts) if parts else "默认",
+        })
+
+    return {
+        "session_id": session_id,
+        "filename": file.filename,
+        "sheet_name": doc.sheet_name,
+        "max_col": doc.max_col,
+        "max_row": doc.max_row,
+        "template_rows": template_rows,
+        "col_widths": [{"col": c, "col_letter": _col_letter(c), "width": w} for c, w in doc.col_widths.items()],
+        "row_heights": [{"row": r, "height": h} for r, h in doc.row_heights.items()],
+        "merges": [
+            {
+                "start_row": m.start_row, "end_row": m.end_row,
+                "start_col": m.start_col, "end_col": m.end_col,
+                "label": f"{m.start_col_letter}{m.start_row+1}:{m.end_col_letter}{m.end_row+1}",
+            } for m in doc.merges
+        ],
+        "styles": styles_summary,
+        "cells_preview": preview_cells,
+    }
+
+
+@app.post("/api/generate-format")
+async def gen_format(request: Request):
+    """根据格式解析结果生成 POI 模板代码
+
+    Request body:
+    {
+        "session_id": "xxx",
+        "template_rows": 1,
+        "class_name": "OrderExport",
+        "package_name": "com.example"
+    }
+
+    Returns:
+        { dto, template, dto_name, template_name }
+    """
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(400, "请提供 JSON body")
+
+    session_id = body.get("session_id", "")
+    template_rows = body.get("template_rows", 1)
+    class_name = body.get("class_name", "ExcelExport")
+    package_name = body.get("package_name", "com.example")
+
+    found = list(TEMP_DIR.glob(f"{session_id}_*"))
+    if not found:
+        raise HTTPException(404, "会话已过期，请重新上传")
+
+    doc = parse_format(str(found[0]), data_start_row=template_rows + 1)
+    result = generate_format(
+        doc, class_name=class_name, package_name=package_name,
+        template_rows=template_rows,
+    )
+
+    code_cache[session_id] = result
+
+    return {
+        "dto": result["dto"],
+        "template": result["template"],
+        "dto_name": result["dto_name"],
+        "template_name": result["template_name"],
+    }
+
+
+def _col_letter(idx: int) -> str:
+    return chr(ord('A') + idx)
 
 
 if __name__ == "__main__":
