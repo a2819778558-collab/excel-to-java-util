@@ -166,11 +166,14 @@ function renderTypes(){
 }
 function deleteCol1(colIndex){
   const s=cs();if(!s)return;
-  s.columns.splice(colIndex,1);
+  const savedNames=[...document.querySelectorAll('#panel1 .field-input')].map(el=>el.value.trim());
+  s.columns.splice(colIndex,1);savedNames.splice(colIndex,1);
   s.preview_data=s.preview_data.map(row=>{row.splice(colIndex,1);return row});
   s.merge_regions=s.merge_regions.filter(m=>!(m.start_col===colIndex&&m.end_col===colIndex));
   s.columns.forEach((c,i)=>{c.col_index=i;c.col_letter=colLetter(i)});
   renderPreview();renderTypes();renderMerge();
+  const inputs=[...document.querySelectorAll('#panel1 .field-input')];
+  savedNames.forEach((n,i)=>{if(i<inputs.length)inputs[i].value=n});
 }
 function renderMerge(){
   const s=cs(),a=$('#mergeInfo1');
@@ -187,7 +190,7 @@ $('#sheetSelect1').addEventListener('change',()=>{renderPreview();renderTypes();
 $('#generateBtn1').addEventListener('click',async()=>{
   const b=$('#generateBtn1');b.disabled=true;b.textContent='生成中...';
   try{
-    const r=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session_id:sid1,sheet_index:parseInt($('#sheetSelect1').value)||0,header_row:parseInt($('#headerRow1').value),data_start_row:parseInt($('#dataStartRow1').value),class_name:$('#className1').value,package_name:$('#packageName1').value,column_types:[...document.querySelectorAll('#panel1 .type-select')].map(s=>s.value),field_names:[...document.querySelectorAll('#panel1 .field-input')].map(s=>s.value.trim())})});
+    const r=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session_id:sid1,sheet_index:parseInt($('#sheetSelect1').value)||0,header_row:parseInt($('#headerRow1').value),data_start_row:parseInt($('#dataStartRow1').value),class_name:$('#className1').value,package_name:$('#packageName1').value,column_types:[...document.querySelectorAll('#panel1 .type-select')].map(s=>s.value),field_names:[...document.querySelectorAll('#panel1 .field-input')].map(s=>s.value.trim()),keep_columns:[...Array(document.querySelectorAll('#panel1 .field-input').length).keys()]})});
     if(!r.ok){const e=await r.json();throw new Error(e.detail)}
     const d=await r.json();
     $('#entityCode').textContent=d.entity;$('#utilCode').textContent=d.util;$('#sqlCode').textContent=d.sql||'';
@@ -240,7 +243,9 @@ function renderFormatPreview(){
 
 function deleteCol2(colIndex){
   if(!fmtData)return;
+  const savedNames=[...document.querySelectorAll('.fmt-field-input')].map(el=>el.value.trim());
   fmtData.cells_preview=fmtData.cells_preview.filter(c=>c.col!==colIndex);
+  savedNames.splice(colIndex,1);
   fmtData.cells_preview.forEach(c=>{if(c.col>colIndex)c.col--});
   fmtData.col_widths=fmtData.col_widths.filter(w=>w.col!==colIndex);
   fmtData.col_widths.forEach(w=>{if(w.col>colIndex){w.col--;w.col_letter=colLetter(w.col)}});
@@ -248,12 +253,14 @@ function deleteCol2(colIndex){
   fmtData.merges.forEach(m=>{if(m.start_col>colIndex){m.start_col--;m.end_col--}m.label=colLetter(m.start_col)+(m.start_row+1)+':'+colLetter(m.end_col)+(m.end_row+1)});
   fmtData.max_col--;
   renderFormatPreview();
+  const inputs=[...document.querySelectorAll('.fmt-field-input')];
+  savedNames.forEach((n,i)=>{if(i<inputs.length)inputs[i].value=n});
 }
 
 $('#generateBtn2').addEventListener('click',async()=>{
   const b=$('#generateBtn2');b.disabled=true;b.textContent='生成中...';
   try{
-    const r=await fetch('/api/generate-format',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session_id:sid2,template_rows:parseInt($('#templateRows2').value),class_name:$('#className2').value,package_name:$('#packageName2').value,field_names:[...document.querySelectorAll('.fmt-field-input')].map(s=>s.value.trim())})});
+    const r=await fetch('/api/generate-format',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session_id:sid2,template_rows:parseInt($('#templateRows2').value),class_name:$('#className2').value,package_name:$('#packageName2').value,field_names:[...document.querySelectorAll('.fmt-field-input')].map(s=>s.value.trim()),keep_columns:[...Array(document.querySelectorAll('.fmt-field-input').length).keys()]})});
     if(!r.ok){const e=await r.json();throw new Error(e.detail)}
     const d=await r.json();
     $('#dtoCode').textContent=d.dto;$('#templateCode').textContent=d.template;

@@ -211,6 +211,20 @@ async def gen_code(request: Request):
 
     sheet = sheets[sheet_index]
 
+    # 应用 keep_columns — 只保留用户没删的列
+    keep_columns = body.get("keep_columns", None)
+    if keep_columns and len(keep_columns) < len(sheet.columns):
+        keep_set = set(keep_columns)
+        sheet.columns = [c for i, c in enumerate(sheet.columns) if i in keep_set]
+        # 更新 col_index
+        for i, c in enumerate(sheet.columns):
+            c.col_index = i
+        # 过滤 preview_data
+        sheet.preview_data = [
+            [v for j, v in enumerate(row) if j in keep_set]
+            for row in sheet.preview_data
+        ]
+
     # 应用用户选择的类型
     if column_types and len(column_types) == len(sheet.columns):
         for col_info, user_type in zip(sheet.columns, column_types):
@@ -372,12 +386,29 @@ async def gen_format(request: Request):
     class_name = body.get("class_name", "ExcelExport")
     package_name = body.get("package_name", "com.example")
     field_names = body.get("field_names", None)
+    keep_columns = body.get("keep_columns", None)
 
     found = list(TEMP_DIR.glob(f"{session_id}_*"))
     if not found:
         raise HTTPException(404, "会话已过期，请重新上传")
 
     doc = parse_format(str(found[0]), data_start_row=template_rows + 1)
+
+    # 过滤 keep_columns
+    if keep_columns and len(keep_columns) < doc.max_col:
+        keep_set = set(keep_columns)
+        doc.cells = [c for c in doc.cells if c.col in keep_set]
+        # 重新编号
+        col_map = {old: new for new, old in enumerate(sorted(keep_set))}
+        for c in doc.cells:
+            c.col = col_map[c.col]
+        doc.max_col = len(keep_set)
+        doc.col_widths = {col_map.get(k, k): v for k, v in doc.col_widths.items() if k in keep_set}
+        doc.merges = [m for m in doc.merges if m.start_col in keep_set and m.end_col in keep_set]
+        for m in doc.merges:
+            m.start_col = col_map[m.start_col]
+            m.end_col = col_map[m.end_col]
+
     result = generate_format(
         doc, class_name=class_name, package_name=package_name,
         template_rows=template_rows, field_names=field_names,
