@@ -39,6 +39,16 @@ TEMP_DIR.mkdir(parents=True, exist_ok=True)
 
 code_cache: dict[str, dict] = {}
 
+# 启动时清理超过 2 小时的旧文件
+import time as _time
+_now = _time.time()
+for f in TEMP_DIR.glob("*"):
+    try:
+        if _now - f.stat().st_mtime > 7200:
+            f.unlink()
+    except OSError:
+        pass
+
 
 # ---------- 静态文件 ----------
 
@@ -384,7 +394,13 @@ async def gen_format(request: Request):
 
 
 def _col_letter(idx: int) -> str:
-    return chr(ord('A') + idx)
+    """0-based → Excel 列字母（支持 AA, AB...）"""
+    result = ""
+    n = idx
+    while n >= 0:
+        result = chr(ord('A') + n % 26) + result
+        n = n // 26 - 1
+    return result
 
 
 if __name__ == "__main__":

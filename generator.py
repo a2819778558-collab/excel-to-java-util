@@ -112,7 +112,11 @@ def _to_field_name(col) -> str:
     """获取字段名：优先用用户自定义，否则自动生成"""
     if hasattr(col, 'custom_field_name') and col.custom_field_name:
         return col.custom_field_name
-    return _to_camel_case(col.header_text)
+    name = _to_camel_case(col.header_text)
+    # 空表头 → 用列号兜底
+    if name == "field" or not name:
+        name = f"col{col.col_letter.lower()}"
+    return name
 
 
 # ---------- SQL 类型映射 ----------

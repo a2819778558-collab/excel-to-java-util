@@ -147,7 +147,7 @@ public class {{ class_name }} {
             Cell c{{ cell.row }}_{{ cell.col }} = row{{ cell.row }}.createCell({{ cell.col }});
             c{{ cell.row }}_{{ cell.col }}.setCellStyle(styles[{{ cell.style_id }}]);
 {% if cell.value is not none %}
-            c{{ cell.row }}_{{ cell.col }}.setCellValue("{{ cell.value|string|e }}");
+            c{{ cell.row }}_{{ cell.col }}.setCellValue("{{ cell.value_str }}");
 {% endif %}
         }
 {% endfor %}

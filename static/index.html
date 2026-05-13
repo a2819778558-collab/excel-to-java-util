@@ -320,7 +320,11 @@ function toFieldName(text) {
   return 'col' + Math.abs(hashCode(text))%1000;
 }
 function hashCode(s) { let h=0; for(let i=0;i<s.length;i++)h=((h<<5)-h)+s.charCodeAt(i); return h; }
-function colLetter(i){return String.fromCharCode(65+i)}
+function colLetter(i){
+  let r=''; let n=i;
+  while(n>=0){r=String.fromCharCode(65+n%26)+r; n=Math.floor(n/26)-1;}
+  return r;
+}
 function esc(s){return s?String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'):''}
 </script>
 </body>

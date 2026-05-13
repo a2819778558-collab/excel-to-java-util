@@ -17,8 +17,13 @@ from parser_format import DocFormat, CellFormat, StyleInfo, MergeInfo, _color_to
 
 
 def _col_letter(idx: int) -> str:
-    """0-based → 列字母"""
-    return chr(ord('A') + idx)
+    """0-based → Excel 列字母（支持 AA, AB...）"""
+    result = ""
+    n = idx
+    while n >= 0:
+        result = chr(ord('A') + n % 26) + result
+        n = n // 26 - 1
+    return result
 
 
 def _to_getter(field_name: str) -> str:
@@ -52,36 +57,43 @@ class FormatCodeGenerator:
             lstrip_blocks=True,
         )
 
-    def generate_dto(self, doc: DocFormat, *,
-                     class_name: str = "ExcelTemplate",
-                     package_name: str = "com.example.dto",
-                     field_names: list[str] | None = None,
-                     col_types: dict[int, str] | None = None,
-                     ) -> str:
+    def generate_dto(self, doc, *,
+                     class_name="ExcelTemplate",
+                     package_name="com.example.dto",
+                     field_names=None,
+                     col_types=None):
         """生成数据 DTO 类"""
         if col_types is None:
             col_types = {}
 
-        lines = [
-            f"package {package_name};",
-            "",
-            "/**",
-            f" * {class_name}Data — 数据对象",
-            f" * 由 Excel 模板自动生成，对应 Sheet: {doc.sheet_name}",
-            f" *",
-            f" * @author excel-to-java-util",
-            f" * @date {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
-            " */",
-            f"public class {class_name}Data {{",
-        ]
+        # 收集需要的 import
+        need_bd = any(col_types.get(c, "String") == "BigDecimal" for c in range(doc.max_col))
+        need_date = any(col_types.get(c, "String") == "Date" for c in range(doc.max_col))
+
+        lines = ["package %s;" % package_name, ""]
+        if need_bd:
+            lines.append("import java.math.BigDecimal;")
+        if need_date:
+            lines.append("import java.util.Date;")
+        if need_bd or need_date:
+            lines.append("")
+
+        lines.append("/**")
+        lines.append(" * %sData — 数据对象" % class_name)
+        lines.append(" * 由 Excel 模板自动生成，对应 Sheet: %s" % doc.sheet_name)
+        lines.append(" *")
+        lines.append(" * @author excel-to-java-util")
+        lines.append(" * @date %s" % datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+        lines.append(" */")
+        lines.append("public class %sData {" % class_name)
 
         for c in range(doc.max_col):
             fname = field_names[c] if field_names and c < len(field_names) and field_names[c] else f"col{c}"
             jtype = col_types.get(c, "String")
-            lines.append(f"    private {jtype} {fname};")
+            lines.append("    private %s %s;" % (jtype, fname))
 
         lines.append("")
-        lines.append(f"    public {class_name}Data() {{}}")
+        lines.append("    public %sData() {}" % class_name)
         lines.append("")
 
         for c in range(doc.max_col):
@@ -89,11 +101,11 @@ class FormatCodeGenerator:
             getter = _to_getter(fname)
             setter = _to_setter(fname)
             jtype = col_types.get(c, "String")
-            lines.append(f"    public {jtype} {getter}() {{")
-            lines.append(f"        return {fname};")
+            lines.append("    public %s %s() {" % (jtype, getter))
+            lines.append("        return %s;" % fname)
             lines.append("    }")
-            lines.append(f"    public void {setter}({jtype} {fname}) {{")
-            lines.append(f"        this.{fname} = {fname};")
+            lines.append("    public void %s(%s %s) {" % (setter, jtype, fname))
+            lines.append("        this.%s = %s;" % (fname, fname))
             lines.append("    }")
             lines.append("")
 
@@ -163,7 +175,8 @@ class FormatCodeGenerator:
             template_cells_list.append({
                 "row": r,
                 "cells": [
-                    {"col": c.col, "style_id": c.style_id, "value": c.value}
+                    {"col": c.col, "style_id": c.style_id, "value": c.value,
+                     "value_str": _java_escape(str(c.value)) if c.value is not None else ""}
                     for c in cells
                 ],
             })
@@ -254,6 +267,11 @@ def get_style_java_type(styles: list[StyleInfo], style_id: int) -> str:
     if any(k in fmt_lower for k in ("0.00", "#,##")):
         return "BigDecimal"
     return "String"
+
+
+def _java_escape(s: str) -> str:
+    """转义 Java 字符串中的特殊字符"""
+    return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\t", "\\t")
 
 
 # ---------- 便捷函数 ----------
