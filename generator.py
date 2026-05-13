@@ -108,6 +108,24 @@ def _to_table_name(class_name: str) -> str:
     return s2.lower()
 
 
+def _to_field_name(col) -> str:
+    """获取字段名：优先用用户自定义，否则自动生成"""
+    if hasattr(col, 'custom_field_name') and col.custom_field_name:
+        return col.custom_field_name
+    return _to_camel_case(col.header_text)
+
+
+# ---------- SQL 类型映射 ----------
+
+_JAVA_TO_SQL = {
+    "String":     "VARCHAR(255)",
+    "Integer":    "INT",
+    "BigDecimal": "DECIMAL(20,2)",
+    "Boolean":    "TINYINT(1)",
+    "Date":       "DATETIME",
+}
+
+
 # ---------- 生成器 ----------
 
 class JavaGenerator:
@@ -126,16 +144,7 @@ class JavaGenerator:
                         class_name: str = "ExcelDataEntity",
                         package_name: str = "com.example.entity",
                         ) -> str:
-        """生成 MyBatis-Plus Entity.java
-
-        Args:
-            sheet:        解析后的 Sheet 数据
-            class_name:   类名，如 OrderEntity
-            package_name: 包名
-
-        Returns:
-            完整的 Java 源代码字符串
-        """
+        """生成 MyBatis-Plus Entity.java"""
         if not sheet.columns:
             return "// 无有效列，请检查 Excel 文件"
 
@@ -144,7 +153,7 @@ class JavaGenerator:
         has_bigdecimal = False
 
         for col in sheet.columns:
-            field_name = _to_camel_case(col.header_text)
+            field_name = _to_field_name(col)
             java_type = col.java_type
 
             if java_type == "Date":
@@ -180,19 +189,7 @@ class JavaGenerator:
                       header_row: int = 1,
                       data_start_row: int = 2,
                       ) -> str:
-        """生成 POI 解析工具类 ExcelUtil.java
-
-        Args:
-            sheet:          解析后的 Sheet 数据
-            class_name:     工具类名，如 OrderExcelUtil
-            entity_name:    对应的实体类名
-            package_name:   包名
-            header_row:     表头行号 (1-based)
-            data_start_row: 数据起始行号 (1-based)
-
-        Returns:
-            完整的 Java 源代码字符串
-        """
+        """生成 POI 解析工具类 ExcelUtil.java"""
         if not sheet.columns:
             return "// 无有效列，请检查 Excel 文件"
 
@@ -201,7 +198,7 @@ class JavaGenerator:
         has_bigdecimal = False
 
         for col in sheet.columns:
-            field_name = _to_camel_case(col.header_text)
+            field_name = _to_field_name(col)
             java_type = col.java_type
 
             if java_type == "Date":
@@ -213,7 +210,7 @@ class JavaGenerator:
                 "field_name": field_name,
                 "java_type": java_type,
                 "setter_name": _to_getter_name(field_name),
-                "column_index": col.col_index,   # 0-based
+                "column_index": col.col_index,
                 "comment": col.header_text,
             })
 
@@ -230,6 +227,31 @@ class JavaGenerator:
             has_bigdecimal=has_bigdecimal,
             generated_date=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         )
+
+    def generate_sql(self, sheet: SheetResult, *,
+                     class_name: str = "ExcelDataEntity",
+                     ) -> str:
+        """生成建表 DDL SQL（MySQL 语法）"""
+        if not sheet.columns:
+            return "-- 无有效列，请检查 Excel 文件"
+
+        table_name = _to_table_name(class_name)
+        lines = [f"-- 建表语句 — 由 Excel 自动生成", f"-- 表: {table_name} (Sheet: {sheet.name})", f""]
+        lines.append(f"CREATE TABLE IF NOT EXISTS `{table_name}` (")
+        lines.append(f"    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键 ID',")
+
+        for col in sheet.columns:
+            field_name = _to_field_name(col)
+            col_name = _to_column_name(field_name)
+            sql_type = _JAVA_TO_SQL.get(col.java_type, "VARCHAR(255)")
+            comment = col.header_text or ""
+            lines.append(f"    `{col_name}` {sql_type} DEFAULT NULL COMMENT '{comment}',")
+
+        lines.append(f"    PRIMARY KEY (`id`)")
+        lines.append(f") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='{sheet.name}';")
+        lines.append("")
+
+        return "\n".join(lines)
 
 
 # ---------- 便捷函数 ----------
@@ -250,10 +272,10 @@ def generate(sheet: SheetResult, *,
              header_row: int = 1,
              data_start_row: int = 2,
              ) -> dict[str, str]:
-    """便捷接口：一次生成 Entity 和 Util
+    """便捷接口：一次生成 Entity + Util + DDL SQL
 
     Returns:
-        {"entity": "...", "util": "...", "entity_name": "...", "util_name": "..."}
+        {"entity": ..., "util": ..., "sql": ..., "entity_name": ..., "util_name": ..., "sql_name": ...}
     """
     gen = _get_generator()
 
@@ -261,9 +283,7 @@ def generate(sheet: SheetResult, *,
     util_pkg = f"{package_name}.util"
 
     entity_code = gen.generate_entity(
-        sheet,
-        class_name=class_name,
-        package_name=entity_pkg,
+        sheet, class_name=class_name, package_name=entity_pkg,
     )
 
     util_name = class_name.replace("Entity", "Util")
@@ -271,17 +291,19 @@ def generate(sheet: SheetResult, *,
         util_name = f"{class_name}Util"
 
     util_code = gen.generate_util(
-        sheet,
-        class_name=util_name,
-        entity_name=class_name,
-        package_name=util_pkg,
-        header_row=header_row,
-        data_start_row=data_start_row,
+        sheet, class_name=util_name, entity_name=class_name,
+        package_name=util_pkg, header_row=header_row, data_start_row=data_start_row,
     )
+
+    sql_code = gen.generate_sql(sheet, class_name=class_name)
+
+    table_name = _to_table_name(class_name)
 
     return {
         "entity": entity_code,
         "util": util_code,
+        "sql": sql_code,
         "entity_name": f"{class_name}.java",
         "util_name": f"{util_name}.java",
+        "sql_name": f"{table_name}.sql",
     }

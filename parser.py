@@ -6,7 +6,10 @@ Excel 解析模块 — 基于 openpyxl。
 - 合并单元格区域
 - 每列的数据类型推测
 - 前 N 行预览数据
+- 智能表头检测
 """
+
+from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any, Optional
@@ -49,6 +52,16 @@ class SheetResult:
     merge_regions: list[MergeRegion] = field(default_factory=list)
     columns: list[ColumnInfo] = field(default_factory=list)
     preview_data: list[list[Any]] = field(default_factory=list)  # 前20行数据
+
+
+@dataclass
+class HeaderDetectResult:
+    """智能表头检测结果"""
+    header_row: int         # 表头起始行 (1-based)
+    header_end_row: int     # 表头结束行 (1-based)，多行表头时有意义
+    data_start_row: int     # 数据起始行 (1-based)
+    is_multi_row: bool      # 是否多行表头
+    confidence: str         # "high" | "medium" | "low"
 
 
 # ---------- 类型推测 ----------
@@ -125,23 +138,119 @@ def _java_type_of_column(sample_values: list[Any]) -> str:
     return "String"
 
 
+# ---------- 智能表头检测 ----------
+
+def detect_header(ws: Worksheet, merge_lookup: dict) -> HeaderDetectResult:
+    """启发式检测表头行和数据起始行
+
+    规则：
+    1. 全行有值的格子数 <= 1（且是合并单元格）→ 标题行，跳过
+    2. 有值列数突然明显增多 → 表头起始
+    3. 表头区域有纵向合并单元格 → 多行表头
+    4. 数据起始 = 表头最后一行 + 1
+
+    Args:
+        ws:             openpyxl Worksheet
+        merge_lookup:   {(row, col) -> (top_row, top_col)}
+
+    Returns:
+        HeaderDetectResult
+    """
+    max_row = ws.max_row or 0
+    max_col = ws.max_column or 0
+
+    if max_row < 2 or max_col < 1:
+        return HeaderDetectResult(1, 1, 2, False, "low")
+
+    # 统计每行有值的独立列数（合并区域只算一次）
+    row_stats: list[dict] = []
+    for r in range(1, max_row + 1):
+        seen_merge_roots: set[tuple] = set()
+        non_empty = 0
+        for c in range(1, max_col + 1):
+            cell = ws.cell(row=r, column=c)
+            if cell.value is not None:
+                # 检查是否是合并区域的非左上角
+                top = merge_lookup.get((r, c))
+                if top and top != (r, c):
+                    if top not in seen_merge_roots:
+                        seen_merge_roots.add(top)
+                        non_empty += 1
+                else:
+                    non_empty += 1
+        row_stats.append({"row": r, "non_empty": non_empty})
+
+    if not row_stats:
+        return HeaderDetectResult(1, 1, 2, False, "low")
+
+    # 规则1+2: 找非空列数的跳变点
+    # 遍历行，找到 non_empty 首次 >= ceil(max_col * 0.3) 且 >= 2 的行
+    threshold = max(2, int(max_col * 0.3 + 0.5))
+
+    header_row = 1
+    prev_count = 0
+    for stat in row_stats:
+        if stat["non_empty"] >= threshold and stat["non_empty"] >= prev_count * 1.5:
+            header_row = stat["row"]
+            break
+        prev_count = stat["non_empty"]
+
+    # 规则3: 检查表头是否多行（依赖纵向合并单元格）
+    # 纵向合并：起始行 <= header_row 且结束行 > header_row
+    header_end_row = header_row
+    is_multi_row = False
+
+    for (mr, mc), (tr, tc) in merge_lookup.items():
+        # tr 是合并区域的起始行, mr 是当前行
+        if tr <= header_row and mr > header_row:
+            is_multi_row = True
+            header_end_row = max(header_end_row, mr)
+
+    # 也检查合并区域起始点在 header_row 处
+    if not is_multi_row:
+        for (mr, mc), (tr, tc) in merge_lookup.items():
+            if tr == header_row and mr > tr:
+                is_multi_row = True
+                header_end_row = max(header_end_row, mr)
+
+    data_start_row = header_end_row + 1
+
+    # 置信度
+    if is_multi_row:
+        confidence = "high"
+    elif header_row == 1:
+        confidence = "low"
+    else:
+        confidence = "medium"
+
+    return HeaderDetectResult(
+        header_row=header_row,
+        header_end_row=header_end_row,
+        data_start_row=data_start_row,
+        is_multi_row=is_multi_row,
+        confidence=confidence,
+    )
+
+
 # ---------- 主解析入口 ----------
 
 def parse_excel(file_path: str, header_row: int = 1, data_start_row: int = 2,
-                preview_limit: int = 20) -> list[SheetResult]:
+                preview_limit: int = 20, auto_detect: bool = True) -> tuple[list[SheetResult], HeaderDetectResult | None]:
     """解析 Excel 文件，返回所有 Sheet 的结构化数据
 
     Args:
-        file_path:    xlsx/xlsm 文件路径
-        header_row:   表头所在行号 (1-based)，默认第1行
-        data_start_row: 数据起始行号 (1-based)，默认第2行
-        preview_limit: 预览数据行数上限
+        file_path:      xlsx/xlsm 文件路径
+        header_row:     表头所在行号 (1-based)，auto_detect=False 时生效
+        data_start_row: 数据起始行号 (1-based)，auto_detect=False 时生效
+        preview_limit:  预览数据行数上限
+        auto_detect:    是否自动检测表头和数据起始行（默认 True）
 
     Returns:
-        list[SheetResult]: 每个 Sheet 一个结果
+        (sheets, header_detect) — sheets 列表 + 智能检测结果
     """
     wb = load_workbook(file_path, data_only=True, read_only=False)
     results: list[SheetResult] = []
+    first_detect: HeaderDetectResult | None = None
 
     for sheet_name in wb.sheetnames:
         ws: Worksheet = wb[sheet_name]
@@ -171,14 +280,34 @@ def parse_excel(file_path: str, header_row: int = 1, data_start_row: int = 2,
                 for c in range(mr.start_col, mr.end_col + 1):
                     merge_lookup[(r, c)] = (mr.start_row, mr.start_col)
 
-        # 解析表头
+        # ---- 自动检测表头 ----
+        hdr_detect = None
+        is_multi_row = False
+        header_end_row = header_row
+        if auto_detect:
+            hdr_detect = detect_header(ws, merge_lookup)
+            header_row = hdr_detect.header_row
+            header_end_row = hdr_detect.header_end_row
+            data_start_row = hdr_detect.data_start_row
+            is_multi_row = hdr_detect.is_multi_row
+            if first_detect is None:
+                first_detect = hdr_detect
+
+        # 解析表头 — 多行时取最下层非空值
         columns: list[ColumnInfo] = []
         for col_idx in col_range:
-            cell = ws.cell(row=header_row, column=col_idx)
             col_letter = get_column_letter(col_idx)
 
-            # 如果是合并单元格且当前格不是左上角，查左上角的值
-            header_value = _get_cell_value(cell, merge_lookup, ws)
+            # 多行表头：先取最后一行（子表头），空则回退到第一行
+            if is_multi_row:
+                cell = ws.cell(row=header_end_row, column=col_idx)
+                header_value = _get_cell_value(cell, merge_lookup, ws)
+                if not header_value or str(header_value).strip() == "":
+                    cell = ws.cell(row=header_row, column=col_idx)
+                    header_value = _get_cell_value(cell, merge_lookup, ws)
+            else:
+                cell = ws.cell(row=header_row, column=col_idx)
+                header_value = _get_cell_value(cell, merge_lookup, ws)
 
             col = ColumnInfo(
                 col_index=col_idx - 1,   # 输出 0-based
@@ -230,7 +359,7 @@ def parse_excel(file_path: str, header_row: int = 1, data_start_row: int = 2,
         results.append(result)
 
     wb.close()
-    return results
+    return results, first_detect
 
 
 def _get_cell_value(cell: Cell, merge_lookup: dict, ws: Worksheet) -> Any:
