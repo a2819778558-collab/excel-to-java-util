@@ -3,33 +3,18 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Excel → Java 代码生成器 v3</title>
+<title>Excel - Java Code Generator v3</title>
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background: #f5f5f5; color: #333; line-height: 1.6;
-  max-width: 1500px; margin: 0 auto; padding: 20px;
-}
-/* 标签切换 */
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f5; color: #333; line-height: 1.6; max-width: 1500px; margin: 0 auto; padding: 20px; }
 .tabs { display: flex; gap: 0; margin-bottom: 20px; border-bottom: 2px solid #e0e0e0; }
-.tab {
-  padding: 10px 24px; cursor: pointer; font-size: 15px; font-weight: 600;
-  color: #666; border-bottom: 3px solid transparent; transition: .2s;
-}
+.tab { padding: 10px 24px; cursor: pointer; font-size: 15px; font-weight: 600; color: #666; border-bottom: 3px solid transparent; transition: .2s; }
 .tab:hover { color: #1a73e8; }
 .tab.active { color: #1a73e8; border-bottom-color: #1a73e8; }
-
 .layout { display: grid; grid-template-columns: 360px 1fr 1fr; gap: 14px; align-items: start; }
-.card {
-  background: #fff; border-radius: 10px; padding: 18px;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.08);
-}
+.card { background: #fff; border-radius: 10px; padding: 18px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
 .card h2 { font-size: 15px; margin-bottom: 10px; padding-bottom: 6px; border-bottom: 2px solid #1a73e8; }
-.upload-zone {
-  border: 2px dashed #ccc; border-radius: 8px; padding: 24px 16px;
-  text-align: center; cursor: pointer; transition: .2s;
-}
+.upload-zone { border: 2px dashed #ccc; border-radius: 8px; padding: 24px 16px; text-align: center; cursor: pointer; transition: .2s; }
 .upload-zone:hover, .upload-zone.dragover { border-color: #1a73e8; background: #f0f7ff; }
 .upload-zone .icon { font-size: 36px; }
 .upload-zone .hint { color: #999; font-size: 12px; }
@@ -41,10 +26,7 @@ body {
 .config-row label { font-size: 12px; color: #555; min-width: 68px; }
 .config-row input, .config-row select { flex: 1; padding: 5px 8px; border: 1px solid #ddd; border-radius: 5px; font-size: 12px; }
 .config-row .sm { flex: 0.6; min-width: 60px; }
-.btn {
-  display: inline-block; padding: 7px 16px; border: none; border-radius: 6px;
-  cursor: pointer; font-size: 13px; transition: .2s;
-}
+.btn { display: inline-block; padding: 7px 16px; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; transition: .2s; }
 .btn-primary { background: #1a73e8; color: #fff; width: 100%; }
 .btn-primary:hover { opacity: 0.9; }
 .btn-primary:disabled { background: #ccc; cursor: not-allowed; }
@@ -57,11 +39,7 @@ th { background: #e8f0fe; font-weight: 600; position: sticky; top: 0; }
 .type-select { padding: 2px 4px; border: 1px solid #1a73e8; border-radius: 3px; font-size: 11px; font-weight: 600; color: #1a73e8; }
 .field-input { width: 100%; padding: 2px 4px; border: 1px solid #ddd; border-radius: 3px; font-size: 11px; background: #fafafa; }
 .code-section { margin-top: 12px; }
-.code-block {
-  background: #1e1e1e; color: #d4d4d4; border-radius: 6px; padding: 10px;
-  font-family: 'JetBrains Mono', monospace; font-size: 11px; line-height: 1.45;
-  overflow: auto; max-height: 380px; white-space: pre; tab-size: 4;
-}
+.code-block { background: #1e1e1e; color: #d4d4d4; border-radius: 6px; padding: 10px; font-family: 'JetBrains Mono', monospace; font-size: 11px; line-height: 1.45; overflow: auto; max-height: 380px; white-space: pre; tab-size: 4; }
 .code-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
 .code-header .filename { font-weight: 600; font-size: 12px; color: #1a73e8; }
 .status { font-size: 11px; color: #999; margin-top: 6px; }
@@ -72,36 +50,26 @@ th { background: #e8f0fe; font-weight: 600; position: sticky; top: 0; }
 .msg { font-size: 12px; color: #999; text-align: center; padding: 30px 0; }
 .panel { display: none; }
 .panel.active { display: contents; }
-.style-tag {
-  display: inline-block; padding: 1px 6px; background: #e8f0fe; border-radius: 3px;
-  font-size: 10px; margin: 1px;
-}
+.style-tag { display: inline-block; padding: 1px 6px; background: #e8f0fe; border-radius: 3px; font-size: 10px; margin: 1px; }
+.col-delete { display: inline-block; margin-left: 4px; cursor: pointer; color: #ccc; font-size: 13px; font-weight: bold; line-height: 1; transition: color .2s; }
+.col-delete:hover { color: #d93025; }
 </style>
 </head>
 <body>
-
 <div class="tabs">
   <div class="tab active" data-panel="panel1">📊 功能1：Excel解析 → Entity + Util</div>
   <div class="tab" data-panel="panel2">🎨 功能2：Excel模板 → POI生成代码</div>
 </div>
 
-<!-- ==================== 功能1 ==================== -->
 <div class="layout panel active" id="panel1">
   <div class="card">
     <h2>1. 上传 Excel</h2>
-    <div class="upload-zone" id="uploadZone1">
-      <div class="icon">📁</div><div>点击或拖拽上传 .xlsx</div>
-      <div class="hint" id="fileHint1">未选择文件</div>
-      <input type="file" id="fileInput1" accept=".xlsx,.xlsm" hidden>
-    </div>
+    <div class="upload-zone" id="uploadZone1"><div class="icon">📁</div><div>点击或拖拽上传 .xlsx</div><div class="hint" id="fileHint1">未选择文件</div><input type="file" id="fileInput1" accept=".xlsx,.xlsm" hidden></div>
     <div id="detectInfo" class="hidden" style="margin-top:10px;"></div>
     <h2 style="margin-top:14px;">2. 配置</h2>
     <div class="config-row"><label>类名</label><input id="className1" value="ExcelDataEntity"></div>
     <div class="config-row"><label>包名</label><input id="packageName1" value="com.example"></div>
-    <div class="config-row">
-      <label>表头行</label><input id="headerRow1" type="number" value="1" min="1" max="20" class="sm">
-      <label style="min-width:auto;">数据行</label><input id="dataStartRow1" type="number" value="2" min="2" max="1000" class="sm">
-    </div>
+    <div class="config-row"><label>表头行</label><input id="headerRow1" type="number" value="1" min="1" max="20" class="sm"><label style="min-width:auto;">数据行</label><input id="dataStartRow1" type="number" value="2" min="2" max="1000" class="sm"></div>
     <div class="config-row"><label>Sheet</label><select id="sheetSelect1" style="flex:1;padding:5px 8px;border:1px solid #ddd;border-radius:5px;"><option value="0">默认</option></select></div>
     <button class="btn btn-primary" id="generateBtn1" disabled>🚀 生成代码</button>
     <div class="status" id="uploadStatus1"></div>
@@ -117,15 +85,10 @@ th { background: #e8f0fe; font-weight: 600; position: sticky; top: 0; }
   </div>
 </div>
 
-<!-- ==================== 功能2 ==================== -->
 <div class="layout panel" id="panel2">
   <div class="card">
     <h2>1. 上传模板 Excel</h2>
-    <div class="upload-zone" id="uploadZone2">
-      <div class="icon">🎨</div><div>点击或拖拽上传带格式的 .xlsx 模板</div>
-      <div class="hint" id="fileHint2">未选择文件</div>
-      <input type="file" id="fileInput2" accept=".xlsx,.xlsm" hidden>
-    </div>
+    <div class="upload-zone" id="uploadZone2"><div class="icon">🎨</div><div>点击或拖拽上传带格式的 .xlsx 模板</div><div class="hint" id="fileHint2">未选择文件</div><input type="file" id="fileInput2" accept=".xlsx,.xlsm" hidden></div>
     <h2 style="margin-top:14px;">2. 配置</h2>
     <div class="config-row"><label>类名</label><input id="className2" value="OrderExport"></div>
     <div class="config-row"><label>包名</label><input id="packageName2" value="com.example"></div>
@@ -134,7 +97,7 @@ th { background: #e8f0fe; font-weight: 600; position: sticky; top: 0; }
     <div class="status" id="uploadStatus2"></div>
   </div>
   <div>
-    <div class="card"><h2>3. 格式预览</h2><div class="table-wrap" id="formatPreview"><div class="msg">请先上传</div></div></div>
+    <div class="card"><h2>3. 格式预览 &amp; 字段名</h2><div class="table-wrap" id="formatPreview"><div class="msg">请先上传</div></div></div>
     <div class="card" style="margin-top:12px;"><h2>4. 检测到的样式</h2><div id="styleList"><div class="msg">—</div></div></div>
   </div>
   <div>
@@ -144,43 +107,34 @@ th { background: #e8f0fe; font-weight: 600; position: sticky; top: 0; }
 </div>
 
 <script>
-const $ = s => document.querySelector(s);
-const TYPE_OPTIONS = ['String','Integer','BigDecimal','Boolean','Date'];
+const $=s=>document.querySelector(s);
+const TYPE_OPTIONS=['String','Integer','BigDecimal','Boolean','Date'];
 
-// ==================== 标签切换 ====================
-document.querySelectorAll('.tab').forEach(t => {
-  t.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
-    document.querySelectorAll('.panel').forEach(x => x.classList.remove('active'));
-    t.classList.add('active');
-    document.getElementById(t.dataset.panel).classList.add('active');
-  });
-});
+document.querySelectorAll('.tab').forEach(t=>{t.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));t.classList.add('active');document.getElementById(t.dataset.panel).classList.add('active')})});
 
-// ==================== 功能1 ====================
+// ============ 功能1 ============
 let sid1, sheetsData;
-
-const uz1=$('#uploadZone1'), fi1=$('#fileInput1');
+const uz1=$('#uploadZone1'),fi1=$('#fileInput1');
 uz1.addEventListener('click',()=>fi1.click());
 uz1.addEventListener('dragover',e=>{e.preventDefault();uz1.classList.add('dragover')});
 uz1.addEventListener('dragleave',()=>uz1.classList.remove('dragover'));
 uz1.addEventListener('drop',e=>{e.preventDefault();uz1.classList.remove('dragover');if(e.dataTransfer.files[0])upload1(e.dataTransfer.files[0])});
 fi1.addEventListener('change',()=>{if(fi1.files[0])upload1(fi1.files[0])});
 
-async function upload1(file) {
+async function upload1(file){
   $('#fileHint1').textContent=file.name;
-  const fd=new FormData(); fd.append('file',file);
-  $('#uploadStatus1').textContent='解析中...'; $('#uploadStatus1').className='status';
-  try {
+  const fd=new FormData();fd.append('file',file);
+  $('#uploadStatus1').textContent='解析中...';$('#uploadStatus1').className='status';
+  try{
     const r=await fetch('/api/upload',{method:'POST',body:fd});
     if(!r.ok){const e=await r.json();throw new Error(e.detail)}
     const d=await r.json();
-    sid1=d.session_id; sheetsData=d.sheets;
+    sid1=d.session_id;sheetsData=d.sheets;
     if(d.detect){$('#headerRow1').value=d.detect.header_row;$('#dataStartRow1').value=d.detect.data_start_row;showDetect(d.detect)}
     else $('#detectInfo').classList.add('hidden');
-    renderPreview(); renderTypes(); renderMerge(); updateSheets();
+    renderPreview();renderTypes();renderMerge();updateSheets();
     $('#generateBtn1').disabled=false;
-    $('#uploadStatus1').textContent='✓ 解析完成'; $('#uploadStatus1').className='status success';
+    $('#uploadStatus1').textContent='✓ 解析完成';$('#uploadStatus1').className='status success';
   }catch(e){$('#uploadStatus1').textContent='✗ '+e.message;$('#uploadStatus1').className='status error';$('#generateBtn1').disabled=true}
 }
 
@@ -194,7 +148,7 @@ function renderPreview(){
   const s=cs(),a=$('#previewArea1');
   if(!s?.columns?.length){a.innerHTML='<div class="msg">无数据</div>';return}
   let h='<table><thead><tr>';
-  s.columns.forEach(c=>h+=`<th title="${c.java_type}">${esc(c.header_text||c.col_letter)}</th>`);
+  s.columns.forEach((c,i)=>h+=`<th title="${c.java_type}">${esc(c.header_text||c.col_letter)}<span class="col-delete" onclick="deleteCol1(${i})" title="删除此列">&times;</span></th>`);
   h+='</tr></thead><tbody>';
   for(const r of s.preview_data){h+='<tr>';for(let i=0;i<s.columns.length;i++){const v=r[i]||'',m=v.startsWith('[MERGED:');h+=`<td class="${m?'merge-cell':''}">${m?'(合并)':esc(v)}</td>`}h+='</tr>'}
   h+='</tbody></table>';
@@ -202,13 +156,21 @@ function renderPreview(){
 }
 function renderTypes(){
   const s=cs(),a=$('#typeArea1');if(!s)return;
-  let h='<table><thead><tr><th>列</th><th>表头</th><th>类型</th><th>字段名</th><th>样本</th></tr></thead><tbody>';
+  let h='<table><thead><tr><th>列</th><th>表头</th><th>类型</th><th>字段名</th><th>样本</th><th></th></tr></thead><tbody>';
   for(let i=0;i<s.columns.length;i++){
     const c=s.columns[i],sp=(c.sample_values||[]).slice(0,2).join(', ');
     let o='';for(const t of TYPE_OPTIONS)o+=`<option value="${t}"${t===c.java_type?' selected':''}>${t}</option>`;
-    h+=`<tr><td>${c.col_letter}</td><td>${esc(c.header_text)}</td><td><select class="type-select">${o}</select></td><td><input class="field-input" value="${esc(c.header_text)}"></td><td style="font-size:10px;">${esc(sp)||'—'}</td></tr>`;
+    h+=`<tr><td>${c.col_letter}</td><td>${esc(c.header_text)}</td><td><select class="type-select">${o}</select></td><td><input class="field-input" value="${esc(c.header_text)}"></td><td style="font-size:10px;">${esc(sp)||'—'}</td><td><span class="col-delete" onclick="deleteCol1(${i})" title="删除此列">&times;</span></td></tr>`;
   }
   h+='</tbody></table>';a.innerHTML=h;
+}
+function deleteCol1(colIndex){
+  const s=cs();if(!s)return;
+  s.columns.splice(colIndex,1);
+  s.preview_data=s.preview_data.map(row=>{row.splice(colIndex,1);return row});
+  s.merge_regions=s.merge_regions.filter(m=>!(m.start_col===colIndex&&m.end_col===colIndex));
+  s.columns.forEach((c,i)=>{c.col_index=i;c.col_letter=colLetter(i)});
+  renderPreview();renderTypes();renderMerge();
 }
 function renderMerge(){
   const s=cs(),a=$('#mergeInfo1');
@@ -222,16 +184,10 @@ function updateSheets(){
   sheetsData.forEach((v,i)=>{const o=document.createElement('option');o.value=i;o.textContent=v.name;s.appendChild(o)});
 }
 $('#sheetSelect1').addEventListener('change',()=>{renderPreview();renderTypes();renderMerge()});
-
 $('#generateBtn1').addEventListener('click',async()=>{
   const b=$('#generateBtn1');b.disabled=true;b.textContent='生成中...';
-  try {
-    const r=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({session_id:sid1,sheet_index:parseInt($('#sheetSelect1').value)||0,
-        header_row:parseInt($('#headerRow1').value),data_start_row:parseInt($('#dataStartRow1').value),
-        class_name:$('#className1').value,package_name:$('#packageName1').value,
-        column_types:[...document.querySelectorAll('#panel1 .type-select')].map(s=>s.value),
-        field_names:[...document.querySelectorAll('#panel1 .field-input')].map(s=>s.value.trim())})});
+  try{
+    const r=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session_id:sid1,sheet_index:parseInt($('#sheetSelect1').value)||0,header_row:parseInt($('#headerRow1').value),data_start_row:parseInt($('#dataStartRow1').value),class_name:$('#className1').value,package_name:$('#packageName1').value,column_types:[...document.querySelectorAll('#panel1 .type-select')].map(s=>s.value),field_names:[...document.querySelectorAll('#panel1 .field-input')].map(s=>s.value.trim())})});
     if(!r.ok){const e=await r.json();throw new Error(e.detail)}
     const d=await r.json();
     $('#entityCode').textContent=d.entity;$('#utilCode').textContent=d.util;$('#sqlCode').textContent=d.sql||'';
@@ -241,65 +197,63 @@ $('#generateBtn1').addEventListener('click',async()=>{
   }catch(e){$('#uploadStatus1').textContent='✗ '+e.message;$('#uploadStatus1').className='status error';b.textContent='🚀 生成代码';b.disabled=false}
 });
 
-// ==================== 功能2 ====================
-let sid2;
-
-const uz2=$('#uploadZone2'), fi2=$('#fileInput2');
+// ============ 功能2 ============
+let sid2,fmtData;
+const uz2=$('#uploadZone2'),fi2=$('#fileInput2');
 uz2.addEventListener('click',()=>fi2.click());
 uz2.addEventListener('dragover',e=>{e.preventDefault();uz2.classList.add('dragover')});
 uz2.addEventListener('dragleave',()=>uz2.classList.remove('dragover'));
 uz2.addEventListener('drop',e=>{e.preventDefault();uz2.classList.remove('dragover');if(e.dataTransfer.files[0])upload2(e.dataTransfer.files[0])});
 fi2.addEventListener('change',()=>{if(fi2.files[0])upload2(fi2.files[0])});
 
-async function upload2(file) {
+async function upload2(file){
   $('#fileHint2').textContent=file.name;
-  const fd=new FormData(); fd.append('file',file); fd.append('template_rows',$('#templateRows2').value);
+  const fd=new FormData();fd.append('file',file);fd.append('template_rows',$('#templateRows2').value);
   $('#uploadStatus2').textContent='解析中...';$('#uploadStatus2').className='status';
-  try {
+  try{
     const r=await fetch('/api/upload-format',{method:'POST',body:fd});
     if(!r.ok){const e=await r.json();throw new Error(e.detail)}
-    const d=await r.json(); sid2=d.session_id;
-    // 格式预览
-    let h='<table><thead><tr>';
-    for(let i=0;i<d.max_col;i++)h+=`<th>${colLetter(i)}</th>`;
-    h+='</tr></thead><tbody>';
-    for(let r=0;r<d.template_rows;r++){
-      h+='<tr>';
-      for(let c=0;c<d.max_col;c++){
-        const cell=d.cells_preview.find(x=>x.row===r&&x.col===c);
-        h+=`<td>${cell?esc(cell.value):''}</td>`;
-      }
-      h+='</tr>';
-    }
-    h+=`</tbody></table>`;
-    // 字段名输入行
-    h+='<div style="margin-top:8px;font-size:11px;font-weight:600;color:#555;">字段名（用于 DTO 类）：</div>';
-    h+='<div style="display:flex;gap:4px;margin-top:4px;">';
-    for(let i=0;i<d.max_col;i++){
-      const name = d.cells_preview.find(x=>x.row===d.template_rows-1&&x.col===i);
-      const defaultName = name ? toFieldName(name.value) : `col${i}`;
-      h+=`<input class="fmt-field-input" data-col="${i}" value="${defaultName}" placeholder="col${i}" style="flex:1;padding:4px 6px;border:1px solid #1a73e8;border-radius:4px;font-size:11px;text-align:center;">`;
-    }
-    h+='</div>';
-    h+=`<div style="font-size:11px;margin-top:8px;color:#666;">Sheet: ${d.sheet_name} | ${d.max_col}列 | 模板行: ${d.template_rows} | 合并: ${d.merges.length}个 | 样式: ${d.styles.length}种</div>`;
-    // 合并区域
-    if(d.merges.length){h+='<div style="font-size:11px;margin-top:4px;">🔗 合并: ';d.merges.forEach(m=>h+=`<span class="style-tag">${m.label}</span>`);h+='</div>';}
-    $('#formatPreview').innerHTML=h;
-    // 样式列表
+    fmtData=await r.json();sid2=fmtData.session_id;
+    renderFormatPreview();
     let sh='<div style="font-size:11px;max-height:200px;overflow:auto;">';
-    d.styles.forEach(s=>sh+=`<div style="padding:2px 0;"><span class="style-tag">S${s.style_id}</span> ${s.summary}</div>`);
+    fmtData.styles.forEach(s=>sh+=`<div style="padding:2px 0;"><span class="style-tag">S${s.style_id}</span> ${s.summary}</div>`);
     sh+='</div>';$('#styleList').innerHTML=sh;
     $('#generateBtn2').disabled=false;$('#uploadStatus2').textContent='✓ 解析完成';$('#uploadStatus2').className='status success';
   }catch(e){$('#uploadStatus2').textContent='✗ '+e.message;$('#uploadStatus2').className='status error';$('#generateBtn2').disabled=true}
 }
 
+function renderFormatPreview(){
+  const d=fmtData;if(!d)return;
+  let h='<table><thead><tr>';
+  for(let i=0;i<d.max_col;i++)h+=`<th>${colLetter(i)}<span class="col-delete" onclick="deleteCol2(${i})" title="删除此列">&times;</span></th>`;
+  h+='</tr></thead><tbody>';
+  for(let r=0;r<d.template_rows;r++){h+='<tr>';for(let c=0;c<d.max_col;c++){const cell=d.cells_preview.find(x=>x.row===r&&x.col===c);h+=`<td>${cell?esc(cell.value):''}</td>`}h+='</tr>'}
+  h+='</tbody></table>';
+  h+='<div style="margin-top:8px;font-size:11px;font-weight:600;color:#555;">字段名（用于 DTO 类）：</div>';
+  h+='<div style="display:flex;gap:4px;margin-top:4px;">';
+  for(let i=0;i<d.max_col;i++){const nm=d.cells_preview.find(x=>x.row===d.template_rows-1&&x.col===i);const dn=nm?toFieldName(nm.value):'col'+i;h+=`<input class="fmt-field-input" data-col="${i}" value="${dn}" style="flex:1;padding:4px 6px;border:1px solid #1a73e8;border-radius:4px;font-size:11px;text-align:center;">`}
+  h+='</div>';
+  h+=`<div style="font-size:11px;margin-top:8px;color:#666;">Sheet: ${d.sheet_name} | ${d.max_col}列 | 模板行: ${d.template_rows} | 合并: ${d.merges.length}个 | 样式: ${d.styles.length}种</div>`;
+  if(d.merges.length){h+='<div style="font-size:11px;margin-top:4px;">🔗 合并: ';d.merges.forEach(m=>h+=`<span class="style-tag">${m.label}</span>`);h+='</div>';}
+  $('#formatPreview').innerHTML=h;
+}
+
+function deleteCol2(colIndex){
+  if(!fmtData)return;
+  fmtData.cells_preview=fmtData.cells_preview.filter(c=>c.col!==colIndex);
+  fmtData.cells_preview.forEach(c=>{if(c.col>colIndex)c.col--});
+  fmtData.col_widths=fmtData.col_widths.filter(w=>w.col!==colIndex);
+  fmtData.col_widths.forEach(w=>{if(w.col>colIndex){w.col--;w.col_letter=colLetter(w.col)}});
+  fmtData.merges=fmtData.merges.filter(m=>!(m.start_col===colIndex&&m.end_col===colIndex));
+  fmtData.merges.forEach(m=>{if(m.start_col>colIndex){m.start_col--;m.end_col--}m.label=colLetter(m.start_col)+(m.start_row+1)+':'+colLetter(m.end_col)+(m.end_row+1)});
+  fmtData.max_col--;
+  renderFormatPreview();
+}
+
 $('#generateBtn2').addEventListener('click',async()=>{
   const b=$('#generateBtn2');b.disabled=true;b.textContent='生成中...';
-  try {
-    const r=await fetch('/api/generate-format',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({session_id:sid2,template_rows:parseInt($('#templateRows2').value),
-        class_name:$('#className2').value,package_name:$('#packageName2').value,
-        field_names:[...document.querySelectorAll('.fmt-field-input')].map(s=>s.value.trim())})});
+  try{
+    const r=await fetch('/api/generate-format',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session_id:sid2,template_rows:parseInt($('#templateRows2').value),class_name:$('#className2').value,package_name:$('#packageName2').value,field_names:[...document.querySelectorAll('.fmt-field-input')].map(s=>s.value.trim())})});
     if(!r.ok){const e=await r.json();throw new Error(e.detail)}
     const d=await r.json();
     $('#dtoCode').textContent=d.dto;$('#templateCode').textContent=d.template;
@@ -309,22 +263,9 @@ $('#generateBtn2').addEventListener('click',async()=>{
   }catch(e){$('#uploadStatus2').textContent='✗ '+e.message;$('#uploadStatus2').className='status error';b.textContent='🚀 生成 POI 代码';b.disabled=false}
 });
 
-function toFieldName(text) {
-  if (!text) return 'field';
-  // English/number → camelCase
-  if (/^[a-zA-Z0-9_ ]+$/.test(text)) {
-    const parts = text.toLowerCase().split(/[_\s]+/);
-    return parts[0] + parts.slice(1).map(p=>p[0].toUpperCase()+p.slice(1)).join('');
-  }
-  // Chinese → simple fallback
-  return 'col' + Math.abs(hashCode(text))%1000;
-}
-function hashCode(s) { let h=0; for(let i=0;i<s.length;i++)h=((h<<5)-h)+s.charCodeAt(i); return h; }
-function colLetter(i){
-  let r=''; let n=i;
-  while(n>=0){r=String.fromCharCode(65+n%26)+r; n=Math.floor(n/26)-1;}
-  return r;
-}
+function toFieldName(text){if(!text)return'field';if(/^[a-zA-Z0-9_ ]+$/.test(text)){const p=text.toLowerCase().split(/[_\s]+/);return p[0]+p.slice(1).map(x=>x[0].toUpperCase()+x.slice(1)).join('')}return'col'+Math.abs(hashCode(text))%1000}
+function hashCode(s){let h=0;for(let i=0;i<s.length;i++)h=((h<<5)-h)+s.charCodeAt(i);return h}
+function colLetter(i){let r='',n=i;while(n>=0){r=String.fromCharCode(65+n%26)+r;n=Math.floor(n/26)-1}return r}
 function esc(s){return s?String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'):''}
 </script>
 </body>
