@@ -1,0 +1,250 @@
+{# ExcelUtil.java 模板 #}
+package {{ package_name }};
+
+import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
+{% if has_bigdecimal %}
+import java.math.BigDecimal;
+{% endif %}
+{% if has_date %}
+import java.util.Date;
+{% endif %}
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * {{ class_name }} Excel 解析工具类
+ * 读取 “{{ sheet_name }}” Sheet 并转换为 {{ entity_name }} 对象列表
+ *
+ * 支持：合并单元格、多行数据
+ * 依赖：Apache POI (poi + poi-ooxml)
+ *
+ * @author excel-to-java-util
+ * @date {{ generated_date }}
+ */
+public class {{ class_name }} {
+
+    /** Sheet 名称 */
+    private static final String SHEET_NAME = "{{ sheet_name }}";
+
+    /** 表头所在行号 (0-based) */
+    private static final int HEADER_ROW = {{ header_row_0 }};
+
+    /** 数据起始行号 (0-based) */
+    private static final int DATA_START_ROW = {{ data_start_row_0 }};
+
+    /** 数据列数 */
+    private static final int COLUMN_COUNT = {{ columns|length }};
+
+    /** 日期格式 */
+    private static final SimpleDateFormat DATE_FORMAT = new SimpleDateFormat("yyyy-MM-dd");
+
+    // 合并单元格区域缓存
+    private final List<CellRangeAddress> mergedRegions;
+    // 合并单元格值缓存: Map<左上角坐标, 单元格值>
+    private final Map<String, Object> mergedCellValues;
+
+    public {{ class_name }}(Sheet sheet) {
+        this.mergedRegions = new ArrayList<>();
+        this.mergedCellValues = new HashMap<>();
+
+        for (int i = 0; i < sheet.getNumMergedRegions(); i++) {
+            CellRangeAddress region = sheet.getMergedRegion(i);
+            mergedRegions.add(region);
+
+            // 缓存左上角的值
+            Row topRow = sheet.getRow(region.getFirstRow());
+            if (topRow != null) {
+                Cell topCell = topRow.getCell(region.getFirstColumn());
+                if (topCell != null && !isCellEmpty(topCell)) {
+                    String key = region.getFirstRow() + ":" + region.getFirstColumn();
+                    mergedCellValues.put(key, getCellValueAsObject(topCell));
+                }
+            }
+        }
+    }
+
+    // ==================== 对外接口 ====================
+
+    /**
+     * 解析 Excel 文件，返回实体列表
+     *
+     * @param filePath Excel 文件路径（支持 .xlsx / .xls）
+     * @return 解析后的实体对象列表
+     * @throws IOException 文件读取异常
+     */
+    public static List<{{ entity_name }}> parse(String filePath) throws IOException {
+        try (InputStream is = new FileInputStream(filePath);
+             Workbook wb = WorkbookFactory.create(is)) {
+
+            Sheet sheet = wb.getSheet(SHEET_NAME);
+            if (sheet == null) {
+                return new ArrayList<>();
+            }
+
+            {{ class_name }} parser = new {{ class_name }}(sheet);
+            return parser.parseSheet(sheet);
+        }
+    }
+
+    /**
+     * 解析已打开的 Sheet，返回实体列表
+     */
+    public List<{{ entity_name }}> parseSheet(Sheet sheet) {
+        List<{{ entity_name }}> result = new ArrayList<>();
+        int lastRow = sheet.getLastRowNum();
+
+        for (int r = DATA_START_ROW; r <= lastRow; r++) {
+            Row row = sheet.getRow(r);
+            if (row == null || isEmptyRow(row)) {
+                continue;
+            }
+
+            {{ entity_name }} entity = rowToEntity(sheet, row);
+            if (entity != null) {
+                result.add(entity);
+            }
+        }
+
+        return result;
+    }
+
+    // ==================== 行 → 实体 转换 ====================
+
+    private {{ entity_name }} rowToEntity(Sheet sheet, Row row) {
+        {{ entity_name }} entity = new {{ entity_name }}();
+
+{% for col in columns %}
+        // {{ col.comment }}
+        {
+            {{ col.java_type }} val = getCellValue(sheet, row, {{ col.column_index }}, {{ col.java_type }}.class);
+            entity.set{{ col.setter_name }}(val);
+        }
+{% endfor %}
+
+        return entity;
+    }
+
+    // ==================== 单元格读取（处理合并单元格） ====================
+
+    /**
+     * 获取单元格的原始 Object 值
+     */
+    private Object getCellValueAsObject(Cell cell) {
+        if (cell == null) {
+            return null;
+        }
+        switch (cell.getCellType()) {
+            case STRING:
+                return cell.getStringCellValue();
+            case NUMERIC:
+                if (DateUtil.isCellDateFormatted(cell)) {
+                    return cell.getDateCellValue();
+                }
+                return cell.getNumericCellValue();
+            case BOOLEAN:
+                return cell.getBooleanCellValue();
+            case FORMULA:
+                try {
+                    return cell.getNumericCellValue();
+                } catch (Exception e) {
+                    try {
+                        return cell.getStringCellValue();
+                    } catch (Exception e2) {
+                        return null;
+                    }
+                }
+            default:
+                return null;
+        }
+    }
+
+    /**
+     * 获取单元格值并转换为指定类型（自动处理合并单元格）
+     */
+    @SuppressWarnings("unchecked")
+    private <T> T getCellValue(Sheet sheet, Row row, int colIndex, Class<T> clazz) {
+        // 1. 先尝试直接从当前单元格取值
+        Cell cell = row.getCell(colIndex);
+        Object rawValue = getCellValueAsObject(cell);
+
+        // 2. 如果为空，检查是否落在合并单元格区域
+        if (rawValue == null) {
+            int r = row.getRowNum();
+            for (CellRangeAddress region : mergedRegions) {
+                if (region.getFirstRow() <= r && r <= region.getLastRow()
+                    && region.getFirstColumn() <= colIndex && colIndex <= region.getLastColumn()) {
+                    // 读取左上角的值
+                    String key = region.getFirstRow() + ":" + region.getFirstColumn();
+                    rawValue = mergedCellValues.get(key);
+                    break;
+                }
+            }
+        }
+
+        if (rawValue == null) {
+            return null;
+        }
+
+        // 3. 类型转换
+        if (clazz == String.class) {
+            return (T) String.valueOf(rawValue);
+        } else if (clazz == Integer.class) {
+            if (rawValue instanceof Number) {
+                return (T) Integer.valueOf(((Number) rawValue).intValue());
+            }
+            try {
+                return (T) Integer.valueOf(rawValue.toString());
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        } else if (clazz == BigDecimal.class) {
+            if (rawValue instanceof Number) {
+                return (T) BigDecimal.valueOf(((Number) rawValue).doubleValue());
+            }
+            try {
+                return (T) new BigDecimal(rawValue.toString());
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        } else if (clazz == Date.class) {
+            if (rawValue instanceof Date) {
+                return (T) rawValue;
+            }
+            try {
+                return (T) DATE_FORMAT.parse(rawValue.toString());
+            } catch (ParseException e) {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
+    // ==================== 辅助方法 ====================
+
+    private boolean isCellEmpty(Cell cell) {
+        return cell == null || cell.getCellType() == CellType.BLANK;
+    }
+
+    private boolean isEmptyRow(Row row) {
+        if (row == null) return true;
+        for (int c = 0; c < COLUMN_COUNT; c++) {
+            Cell cell = row.getCell(c);
+            if (cell != null && cell.getCellType() != CellType.BLANK) {
+                return false;
+            }
+        }
+        return true;
+    }
+}

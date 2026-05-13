@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Excel → Java 代码生成器</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: #f5f5f5; color: #333; line-height: 1.6;
+  max-width: 1400px; margin: 0 auto; padding: 20px;
+}
+header {
+  text-align: center; margin-bottom: 30px;
+}
+header h1 { font-size: 28px; color: #1a73e8; }
+header p { color: #666; font-size: 14px; margin-top: 4px; }
+
+/* 三栏布局 */
+.layout {
+  display: grid;
+  grid-template-columns: 360px 1fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.card {
+  background: #fff; border-radius: 10px; padding: 20px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+}
+.card h2 {
+  font-size: 16px; color: #333; margin-bottom: 14px;
+  padding-bottom: 8px; border-bottom: 2px solid #1a73e8;
+}
+
+/* 上传区域 */
+.upload-zone {
+  border: 2px dashed #ccc; border-radius: 8px;
+  padding: 30px 20px; text-align: center; cursor: pointer;
+  transition: border-color .2s, background .2s;
+}
+.upload-zone:hover, .upload-zone.dragover {
+  border-color: #1a73e8; background: #f0f7ff;
+}
+.upload-zone .icon { font-size: 40px; margin-bottom: 8px; }
+.upload-zone .hint { color: #999; font-size: 13px; }
+
+/* 配置区 */
+.config-row {
+  display: flex; gap: 10px; margin-bottom: 10px; align-items: center;
+}
+.config-row label { font-size: 13px; color: #555; white-space: nowrap; min-width: 70px; }
+.config-row input {
+  flex: 1; padding: 6px 10px; border: 1px solid #ddd;
+  border-radius: 6px; font-size: 13px;
+}
+.btn {
+  display: inline-block; padding: 8px 18px;
+  border: none; border-radius: 6px; cursor: pointer;
+  font-size: 14px; transition: opacity .2s;
+}
+.btn-primary { background: #1a73e8; color: #fff; width: 100%; }
+.btn-primary:hover { opacity: 0.9; }
+.btn-primary:disabled { background: #ccc; cursor: not-allowed; }
+.btn-download {
+  background: #fff; color: #1a73e8; border: 1px solid #1a73e8;
+  font-size: 12px; padding: 4px 12px; margin-top: 4px;
+}
+
+/* 预览表格 */
+.table-wrap { max-height: 400px; overflow: auto; }
+table {
+  width: 100%; border-collapse: collapse; font-size: 12px;
+}
+th, td {
+  border: 1px solid #e0e0e0; padding: 5px 8px;
+  text-align: left; white-space: nowrap; max-width: 150px;
+  overflow: hidden; text-overflow: ellipsis;
+}
+th { background: #e8f0fe; color: #333; font-weight: 600; position: sticky; top: 0; z-index: 1; }
+td { background: #fff; }
+.merge-cell { background: #fef3cd; font-style: italic; color: #856404; }
+
+/* 代码区 */
+.code-block {
+  background: #1e1e1e; color: #d4d4d4; border-radius: 8px;
+  padding: 14px; font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-size: 12px; line-height: 1.5; overflow: auto;
+  max-height: 500px; white-space: pre; tab-size: 4;
+}
+.code-header {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 8px;
+}
+.code-header .filename { font-weight: 600; font-size: 13px; color: #1a73e8; }
+
+/* 状态 */
+.status { font-size: 12px; color: #999; margin-top: 8px; }
+.error { color: #d93025; }
+.success { color: #188038; }
+
+/* 合并区域提示 */
+.merge-list { font-size: 12px; color: #856404; margin-bottom: 8px; }
+.merge-list span {
+  display: inline-block; background: #fef3cd;
+  padding: 2px 8px; border-radius: 4px; margin: 2px;
+}
+
+.hidden { display: none; }
+.msg { font-size: 13px; color: #999; text-align: center; padding: 40px 0; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📊 Excel → Java 代码生成器</h1>
+  <p>上传 Excel，一键生成 MyBatis-Plus Entity + POI 解析工具类</p>
+</header>
+
+<div class="layout">
+  <!-- 左栏：上传 + 配置 -->
+  <div class="card">
+    <h2>1. 上传 Excel</h2>
+    <div class="upload-zone" id="uploadZone">
+      <div class="icon">📁</div>
+      <div>点击或拖拽上传 .xlsx 文件</div>
+      <div class="hint" id="fileHint">未选择文件</div>
+      <input type="file" id="fileInput" accept=".xlsx,.xlsm" hidden>
+    </div>
+
+    <h2 style="margin-top: 20px;">2. 配置</h2>
+    <div class="config-row">
+      <label>类名</label>
+      <input id="className" value="ExcelDataEntity" placeholder="如: OrderEntity">
+    </div>
+    <div class="config-row">
+      <label>包名</label>
+      <input id="packageName" value="com.example" placeholder="com.example">
+    </div>
+    <div class="config-row">
+      <label>表头行</label>
+      <input id="headerRow" type="number" value="1" min="1" max="20">
+    </div>
+    <div class="config-row">
+      <label>数据起始行</label>
+      <input id="dataStartRow" type="number" value="2" min="2" max="1000">
+    </div>
+    <div class="config-row">
+      <label>Sheet</label>
+      <select id="sheetSelect" style="flex:1;padding:6px 10px;border:1px solid #ddd;border-radius:6px;">
+        <option value="0">默认</option>
+      </select>
+    </div>
+    <button class="btn btn-primary" id="generateBtn" disabled>🚀 生成 Java 代码</button>
+    <div class="status" id="uploadStatus"></div>
+  </div>
+
+  <!-- 中栏：预览 -->
+  <div>
+    <div class="card">
+      <h2>3. 预览数据</h2>
+      <div class="merge-list hidden" id="mergeInfo"></div>
+      <div class="table-wrap" id="previewArea">
+        <div class="msg">请先上传 Excel 文件</div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px;">
+      <h2>类型推测</h2>
+      <div class="table-wrap" id="typeArea">
+        <div class="msg">—</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右栏：生成结果 -->
+  <div>
+    <div class="card">
+      <h2>4. Entity.java</h2>
+      <div class="code-header">
+        <span class="filename" id="entityFilename">—</span>
+        <button class="btn btn-download hidden" id="downloadEntity">⬇ 下载</button>
+      </div>
+      <div class="code-block" id="entityCode">// 生成后显示</div>
+    </div>
+    <div class="card" style="margin-top:16px;">
+      <h2>5. ExcelUtil.java</h2>
+      <div class="code-header">
+        <span class="filename" id="utilFilename">—</span>
+        <button class="btn btn-download hidden" id="downloadUtil">⬇ 下载</button>
+      </div>
+      <div class="code-block" id="utilCode">// 生成后显示</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+
+let sessionId = null;
+let sheetsData = [];
+
+// ---- 上传区域 ----
+const uploadZone = $('#uploadZone');
+const fileInput = $('#fileInput');
+const fileHint = $('#fileHint');
+const uploadStatus = $('#uploadStatus');
+
+uploadZone.addEventListener('click', () => fileInput.click());
+uploadZone.addEventListener('dragover', (e) => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+uploadZone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  uploadZone.classList.remove('dragover');
+  const file = e.dataTransfer.files[0];
+  if (file) handleFile(file);
+});
+fileInput.addEventListener('change', () => {
+  const file = fileInput.files[0];
+  if (file) handleFile(file);
+});
+
+async function handleFile(file) {
+  fileHint.textContent = file.name;
+
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('header_row', $('#headerRow').value);
+  formData.append('data_start_row', $('#dataStartRow').value);
+
+  uploadStatus.textContent = '解析中...';
+  uploadStatus.className = 'status';
+
+  try {
+    const res = await fetch('/api/upload', { method: 'POST', body: formData });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail); }
+    const data = await res.json();
+
+    sessionId = data.session_id;
+    sheetsData = data.sheets;
+    renderPreview();
+    renderTypes();
+    renderMergeInfo();
+    updateSheetSelect();
+    $('#generateBtn').disabled = false;
+    uploadStatus.textContent = `✓ 解析完成 — ${sheetsData.length} 个 Sheet`;
+    uploadStatus.className = 'status success';
+  } catch (e) {
+    uploadStatus.textContent = `✗ ${e.message}`;
+    uploadStatus.className = 'status error';
+    $('#generateBtn').disabled = true;
+  }
+}
+
+// ---- 预览表格 ----
+function renderPreview() {
+  const area = $('#previewArea');
+  const sheetIdx = parseInt($('#sheetSelect').value) || 0;
+  const sheet = sheetsData[sheetIdx];
+  if (!sheet) { area.innerHTML = '<div class="msg">无数据</div>'; return; }
+
+  if (!sheet.columns.length) {
+    area.innerHTML = '<div class="msg">未检测到有效列</div>';
+    return;
+  }
+
+  let html = '<table><thead><tr>';
+  for (const col of sheet.columns) {
+    html += `<th title="类型: ${col.java_type}">${esc(col.header_text || col.col_letter)}</th>`;
+  }
+  html += '</tr></thead><tbody>';
+
+  for (const row of sheet.preview_data) {
+    html += '<tr>';
+    for (let i = 0; i < sheet.columns.length; i++) {
+      const val = row[i] || '';
+      const isMerged = val.startsWith('[MERGED:');
+      const cls = isMerged ? 'merge-cell' : '';
+    const display = isMerged ? '(合并)' : esc(val);
+      html += `<td class="${cls}">${display}</td>`;
+    }
+    html += '</tr>';
+  }
+  html += '</tbody></table>';
+
+  if (sheet.preview_data.length === 0) {
+    html += '<div class="msg" style="padding:10px;">无数据行</div>';
+  }
+  area.innerHTML = html;
+}
+
+// ---- 类型推测表 ----
+const TYPE_OPTIONS = ['String', 'Integer', 'BigDecimal', 'Boolean', 'Date'];
+
+function renderTypes() {
+  const area = $('#typeArea');
+  const sheetIdx = parseInt($('#sheetSelect').value) || 0;
+  const sheet = sheetsData[sheetIdx];
+  if (!sheet) return;
+
+  let html = '<table><thead><tr><th>列</th><th>表头</th><th>Java 类型</th><th>样本值</th></tr></thead><tbody>';
+  for (let i = 0; i < sheet.columns.length; i++) {
+    const col = sheet.columns[i];
+    const samples = (col.sample_values || []).slice(0, 3).join(', ');
+    // 下拉框，默认值 = 推测类型
+    let opts = '';
+    for (const t of TYPE_OPTIONS) {
+      const sel = t === col.java_type ? ' selected' : '';
+      opts += `<option value="${t}"${sel}>${t}</option>`;
+    }
+    html += `<tr>
+      <td>${col.col_letter}</td>
+      <td>${esc(col.header_text)}</td>
+      <td>
+        <select class="type-select" data-col="${i}" style="padding:3px 6px;border:1px solid #1a73e8;border-radius:4px;font-size:12px;font-weight:600;color:#1a73e8;background:#fff;">
+          ${opts}
+        </select>
+      </td>
+      <td style="font-size:11px;">${esc(samples) || '—'}</td>
+    </tr>`;
+  }
+  html += '</tbody></table>';
+  area.innerHTML = html;
+}
+
+/** 收集用户选择的类型 */
+function collectColumnTypes() {
+  const selects = document.querySelectorAll('.type-select');
+  const types = [];
+  selects.forEach(s => {
+    types.push(s.value);
+  });
+  return types;
+}
+
+// ---- 合并单元格提示 ----
+function renderMergeInfo() {
+  const area = $('#mergeInfo');
+  const sheetIdx = parseInt($('#sheetSelect').value) || 0;
+  const sheet = sheetsData[sheetIdx];
+  if (!sheet || sheet.merge_regions.length === 0) {
+    area.classList.add('hidden');
+    return;
+  }
+  area.classList.remove('hidden');
+  let html = '🔗 检测到合并单元格：';
+  for (const m of sheet.merge_regions) {
+    html += `<span>${m.start_col_letter}${m.start_row}:${m.end_col_letter}${m.end_row}</span>`;
+  }
+  area.innerHTML = html;
+}
+
+// ---- Sheet 切换 ----
+function updateSheetSelect() {
+  const sel = $('#sheetSelect');
+  sel.innerHTML = '';
+  sheetsData.forEach((s, i) => {
+    const opt = document.createElement('option');
+    opt.value = i;
+    opt.textContent = s.name;
+    sel.appendChild(opt);
+  });
+}
+$('#sheetSelect').addEventListener('change', () => {
+  renderPreview();
+  renderTypes();
+  renderMergeInfo();
+});
+
+// ---- 生成 ----
+$('#generateBtn').addEventListener('click', async () => {
+  const btn = $('#generateBtn');
+  btn.disabled = true;
+  btn.textContent = '生成中...';
+
+  try {
+    const res = await fetch('/api/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        session_id: sessionId,
+        sheet_index: parseInt($('#sheetSelect').value) || 0,
+        header_row: parseInt($('#headerRow').value),
+        data_start_row: parseInt($('#dataStartRow').value),
+        class_name: $('#className').value,
+        package_name: $('#packageName').value,
+        column_types: collectColumnTypes(),
+      }),
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail); }
+    const data = await res.json();
+
+    // 显示代码
+    $('#entityCode').textContent = data.entity;
+    $('#utilCode').textContent = data.util;
+    $('#entityFilename').textContent = data.entity_filename;
+    $('#utilFilename').textContent = data.util_filename;
+
+    // 显示下载按钮
+    const dlEntity = $('#downloadEntity');
+    const dlUtil = $('#downloadUtil');
+    dlEntity.classList.remove('hidden');
+    dlUtil.classList.remove('hidden');
+    dlEntity.onclick = () => download('entity');
+    dlUtil.onclick = () => download('util');
+
+    btn.textContent = '✓ 生成成功 — 点击重新生成';
+    btn.disabled = false;
+
+    uploadStatus.textContent = '✓ 代码生成完成';
+    uploadStatus.className = 'status success';
+  } catch (e) {
+    uploadStatus.textContent = `✗ ${e.message}`;
+    uploadStatus.className = 'status error';
+    btn.textContent = '🚀 生成 Java 代码';
+    btn.disabled = false;
+  }
+});
+
+function download(kind) {
+  window.open(`/api/download/${sessionId}/${kind}`, '_blank');
+}
+
+function esc(s) {
+  if (!s) return '';
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+</script>
+</body>
+</html>

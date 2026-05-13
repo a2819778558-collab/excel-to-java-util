@@ -1,0 +1,64 @@
+{# Entity.java 模板 #}
+package {{ package_name }};
+
+import java.io.Serializable;
+{% if has_date %}
+import java.util.Date;
+{% endif %}
+{% if has_bigdecimal %}
+import java.math.BigDecimal;
+{% endif %}
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.IdType;
+
+/**
+ * {{ class_name }} 实体类
+ * 由 Excel 自动生成 — 对应 Sheet: {{ sheet_name }}
+ *
+ * @author excel-to-java-util
+ * @date {{ generated_date }}
+ */
+@TableName("{{ table_name }}")
+public class {{ class_name }} implements Serializable {
+
+    private static final long serialVersionUID = 1L;
+
+    /** 主键 ID */
+    @TableId(type = IdType.AUTO)
+    private Long id;
+
+{% for col in columns %}
+    /** {{ col.comment }} */
+    @TableField("{{ col.column_name }}")
+    private {{ col.java_type }} {{ col.field_name }};
+
+{% endfor %}
+
+    // ==================== 构造方法 ====================
+
+    public {{ class_name }}() {
+    }
+
+    // ==================== Getter / Setter ====================
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
+{% for col in columns %}
+    public {{ col.java_type }} get{{ col.getter_name }}() {
+        return {{ col.field_name }};
+    }
+
+    public void set{{ col.setter_name }}({{ col.java_type }} {{ col.field_name }}) {
+        this.{{ col.field_name }} = {{ col.field_name }};
+    }
+
+{% endfor %}
+}
