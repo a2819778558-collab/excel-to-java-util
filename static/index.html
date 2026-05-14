@@ -357,7 +357,7 @@ function renderSpreadsheet(){
       const s=d.style||{};
       const merged=findMerge(r,c);
       const isMergeCell=merged&&!(merged.r1===r&&merged.c1===c);
-      if(isMergeCell){h+='<td class="merge-cell"></td>';continue}
+      if(isMergeCell)continue;  // 合并区域内格不渲染，由左上角 colspan/rowspan 覆盖
       const val=d.value||'';
       const isSql=/^\s*SELECT\b/i.test(val);
       const isSelected=selectedCells.has(key);
@@ -367,12 +367,18 @@ function renderSpreadsheet(){
       const styleStr=`font-weight:${s.bold?'bold':'normal'};font-size:${s.size||11}px;background:${bg};color:${clr};text-align:${s.halign||'left'};border:${bd};min-width:120px;padding:2px 4px;cursor:cell;`;
       const rs=merged?merged.r2-merged.r1+1:1, cs=merged?merged.c2-merged.c1+1:1;
       const rsAttr=rs>1?` rowspan="${rs}"`:''; const csAttr=cs>1?` colspan="${cs}"`:'';
-      h+=`<td${rsAttr}${csAttr} style="${styleStr}" data-r="${r}" data-c="${c}" onclick="cellClick(${r},${c},event)" oncontextmenu="return cellRightClick(event,${r},${c})" contenteditable="true" oninput="cellEdited(${r},${c},this.textContent)">${esc(val)}${isSql?' <span style="font-size:9px;">📋</span>':''}</td>`;
+      h+=`<td${rsAttr}${csAttr} style="${styleStr}" data-r="${r}" data-c="${c}" onclick="cellClick(${r},${c},event)" contenteditable="true" oninput="cellEdited(${r},${c},this.textContent)">${esc(val)}${isSql?' <span style="font-size:9px;">📋</span>':''}</td>`;
     }
     h+='</tr>';
   }
   h+='</tbody>';
   $('#ssTable').innerHTML=h;
+  // 右键事件代理（绕过 contenteditable 干扰）
+  $('#ssTable').oncontextmenu=function(e){
+    const td=e.target.closest('td[data-r]');
+    if(td){e.preventDefault();const r=parseInt(td.dataset.r),c=parseInt(td.dataset.c);selectedCells.clear();selectedCells.add(r+','+c);renderSpreadsheet();openFormatPanel();}
+    return false;
+  };
 }
 
 function cellClick(r,c,e){
