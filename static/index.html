@@ -133,7 +133,7 @@ th { background: #e8f0fe; font-weight: 600; position: sticky; top: 0; }
         <span id="selectedCellLabel" style="font-size:11px;color:#999;margin-left:8px;"></span>
       </div>
       <div class="table-wrap" style="max-height:400px;">
-        <table id="ssTable" style="table-layout:fixed;"></table>
+        <table id="ssTable"></table>
       </div>
       <div style="font-size:10px;color:#999;margin-top:4px;">点击单元格编辑 · 右键设置格式 · 双击绑定 SQL · SQL 格子显示蓝色标记</div>
     </div>
@@ -367,7 +367,7 @@ function renderSpreadsheet(){
       const styleStr=`font-weight:${s.bold?'bold':'normal'};font-size:${s.size||11}px;background:${bg};color:${clr};text-align:${s.halign||'left'};border:${bd};min-width:120px;padding:2px 4px;cursor:cell;`;
       const rs=merged?merged.r2-merged.r1+1:1, cs=merged?merged.c2-merged.c1+1:1;
       const rsAttr=rs>1?` rowspan="${rs}"`:''; const csAttr=cs>1?` colspan="${cs}"`:'';
-      h+=`<td${rsAttr}${csAttr} style="${styleStr}" data-r="${r}" data-c="${c}" onclick="cellClick(${r},${c},event)" oncontextmenu="cellRightClick(event,${r},${c})" contenteditable="true" oninput="cellEdited(${r},${c},this.textContent)">${esc(val)}${isSql?' <span style="font-size:9px;">📋</span>':''}</td>`;
+      h+=`<td${rsAttr}${csAttr} style="${styleStr}" data-r="${r}" data-c="${c}" onclick="cellClick(${r},${c},event)" oncontextmenu="return cellRightClick(event,${r},${c})" contenteditable="true" oninput="cellEdited(${r},${c},this.textContent)">${esc(val)}${isSql?' <span style="font-size:9px;">📋</span>':''}</td>`;
     }
     h+='</tr>';
   }
@@ -387,7 +387,7 @@ function cellClick(r,c,e){
   else $('#selectedCellLabel').textContent='';
   renderSpreadsheet();
 }
-function cellRightClick(e,r,c){e.preventDefault();selectedCells.clear();selectedCells.add(r+','+c);renderSpreadsheet();openFormatPanel();}
+function cellRightClick(e,r,c){e.preventDefault();selectedCells.clear();selectedCells.add(r+','+c);renderSpreadsheet();openFormatPanel();return false;}
 function cellEdited(r,c,val){const key=r+','+c;if(!ssData[key])ssData[key]={value:'',style:{bold:false,size:11,bg:'#fff',color:'#000',halign:'left',border:'none'}};ssData[key].value=val;}
 
 function findMerge(r,c){return ssMerges.find(m=>r>=m.r1&&r<=m.r2&&c>=m.c1&&c<=m.c2)}
