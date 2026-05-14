@@ -162,6 +162,16 @@ th { background: #e8f0fe; font-weight: 600; position: sticky; top: 0; }
   </div>
 </div>
 
+<!-- SQL 编辑弹窗 -->
+<div id="sqlEditBox" class="hidden" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#fff;border-radius:10px;padding:20px;box-shadow:0 4px 20px rgba(0,0,0,.3);z-index:1000;min-width:500px;">
+  <h3 id="sqlEditLabel" style="margin-bottom:8px;">编辑 SQL</h3>
+  <textarea id="sqlEditArea" style="width:100%;height:150px;font-size:12px;border:1px solid #1a73e8;border-radius:4px;padding:8px;resize:vertical;font-family:monospace;"></textarea>
+  <div style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end;">
+    <button onclick="saveSqlEdit()" class="btn btn-primary" style="width:auto;">💾 保存</button>
+    <button onclick="document.getElementById('sqlEditBox').classList.add('hidden')" style="padding:7px 16px;border:1px solid #ddd;border-radius:6px;cursor:pointer;background:#fff;">取消</button>
+  </div>
+</div>
+
 <script>
 const $=s=>document.querySelector(s);
 const TYPE_OPTIONS=['String','Integer','BigDecimal','Boolean','Date'];
@@ -367,17 +377,36 @@ function renderSpreadsheet(){
       const styleStr=`font-weight:${s.bold?'bold':'normal'};font-size:${s.size||11}px;background:${bg};color:${clr};text-align:${s.halign||'left'};border:${bd};min-width:120px;padding:2px 4px;cursor:cell;`;
       const rs=merged?merged.r2-merged.r1+1:1, cs=merged?merged.c2-merged.c1+1:1;
       const rsAttr=rs>1?` rowspan="${rs}"`:''; const csAttr=cs>1?` colspan="${cs}"`:'';
-      h+=`<td${rsAttr}${csAttr} style="${styleStr}" data-r="${r}" data-c="${c}" onclick="cellClick(${r},${c},event)" contenteditable="true" oninput="cellEdited(${r},${c},this.textContent)">${esc(val)}${isSql?' <span style="font-size:9px;">📋</span>':''}</td>`;
+      h+=`<td${rsAttr}${csAttr} style="${styleStr}" data-r="${r}" data-c="${c}" onclick="cellClick(${r},${c},event)" contenteditable="true" oninput="cellEdited(${r},${c},this.textContent)" onblur="cellEdited(${r},${c},this.textContent)">${esc(val)}${isSql?' <span style="font-size:9px;">📋</span>':''}</td>`;
     }
     h+='</tr>';
   }
   h+='</tbody>';
   $('#ssTable').innerHTML=h;
-  // 右键事件代理（绕过 contenteditable 干扰）
-  $('#ssTable').oncontextmenu=function(e){
+  // 右键 → 格式弹窗 (Mac 触控板两指点击 = mousedown button=2)
+  const tbl=$('#ssTable');
+  tbl.onmousedown=function(e){
+    if(e.button===2||(e.button===0&&(e.ctrlKey||e.metaKey))){
+      const td=e.target.closest('td[data-r]');
+      if(td){e.preventDefault();const r=parseInt(td.dataset.r),c=parseInt(td.dataset.c);selectedCells.clear();selectedCells.add(r+','+c);renderSpreadsheet();openFormatPanel();}
+    }
+  };
+  tbl.oncontextmenu=function(e){e.preventDefault()};
+  // 双击 SQL 单元格 → textarea 弹窗编辑
+  tbl.ondblclick=function(e){
     const td=e.target.closest('td[data-r]');
-    if(td){e.preventDefault();const r=parseInt(td.dataset.r),c=parseInt(td.dataset.c);selectedCells.clear();selectedCells.add(r+','+c);renderSpreadsheet();openFormatPanel();}
-    return false;
+    if(!td)return;
+    const r=parseInt(td.dataset.r),c=parseInt(td.dataset.c),key=r+','+c,d=ssData[key];
+    if(!d)return;
+    const val=d.value||'';
+    if(/^\s*SELECT\b/i.test(val)){
+      // 显示隐藏的 SQL 编辑框
+      $('#sqlEditLabel').textContent='编辑 '+colLetter(c)+(r+1)+' 的 SQL:';
+      $('#sqlEditArea').value=val;
+      $('#sqlEditBox').classList.remove('hidden');
+      $('#sqlEditArea').focus();
+      $('#sqlEditBox').dataset.cellKey=key;
+    }
   };
 }
 
@@ -394,7 +423,7 @@ function cellClick(r,c,e){
   renderSpreadsheet();
 }
 function cellRightClick(e,r,c){e.preventDefault();selectedCells.clear();selectedCells.add(r+','+c);renderSpreadsheet();openFormatPanel();return false;}
-function cellEdited(r,c,val){const key=r+','+c;if(!ssData[key])ssData[key]={value:'',style:{bold:false,size:11,bg:'#fff',color:'#000',halign:'left',border:'none'}};ssData[key].value=val;}
+function cellEdited(r,c,val){const key=r+','+c;if(!ssData[key])ssData[key]={value:'',style:{bold:false,size:11,bg:'#fff',color:'#000',halign:'left',border:'none'}};ssData[key].value=val;renderSqlCellList();}
 
 function findMerge(r,c){return ssMerges.find(m=>r>=m.r1&&r<=m.r2&&c>=m.c1&&c<=m.c2)}
 function addRow(){ssRows++;for(let c=0;c<ssCols;c++)ssData[(ssRows-1)+','+c]={value:'',style:{bold:false,size:11,bg:'#fff',color:'#000',halign:'left',border:'none'}};renderSpreadsheet()}
@@ -442,6 +471,16 @@ function applyFormat(){
 }
 
 // ---- SQL 单元格 ----
+function saveSqlEdit(){
+  const box=document.getElementById('sqlEditBox');
+  const key=box.dataset.cellKey;
+  if(key&&ssData[key]){
+    ssData[key].value=$('#sqlEditArea').value;
+  }
+  box.classList.add('hidden');
+  renderSpreadsheet();renderSqlCellList();
+}
+
 function renderSqlCellList(){
   const area=$('#sqlCellList'), items=[];
   for(const key in ssData){
