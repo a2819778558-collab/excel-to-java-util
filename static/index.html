@@ -345,7 +345,7 @@ function esc(s){return s?String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').re
 let ssRows=3, ssCols=5;
 let ssData={};   // "r,c" -> {value, style:{bold,size,bg,color,halign,border}}
 let ssMerges=[]; // [{r1,c1,r2,c2}]
-let selectedCell=null, selectedRange=null;
+let selectedCell=null, rangeEnd=null;  // rangeEnd = Shift+click 选的第二角
 let ddlTables=[], ddlAllColumns=[];
 
 // ---- 初始化表格 ----
@@ -384,7 +384,19 @@ function renderSpreadsheet(){
   $('#ssTable').innerHTML=h;
 }
 
-function cellClicked(r,c){selectedCell={r,c}; $('#selectedCellLabel').textContent=`选中: ${colLetter(c)}${r+1}`;}
+function cellClicked(r,c){
+  selectedCell={r,c}; rangeEnd=null;
+  $('#selectedCellLabel').textContent=`选中: ${colLetter(c)}${r+1} (Shift+点另一格选范围)`;
+}
+// Shift+点击 → 设置范围终点
+document.addEventListener('click',function(e){
+  if(!e.shiftKey)return;
+  const td=e.target.closest('td[data-r]');
+  if(!td||!selectedCell)return;
+  const r=parseInt(td.dataset.r),c=parseInt(td.dataset.c);
+  rangeEnd={r,c};
+  $('#selectedCellLabel').textContent=`范围: ${colLetter(selectedCell.c)}${selectedCell.r+1} → ${colLetter(c)}${r+1}`;
+});
 function cellRightClick(e,r,c){e.preventDefault();cellClicked(r,c); openFormatPanel();}
 function cellEdited(r,c,val){const key=r+','+c;if(!ssData[key])ssData[key]={value:'',style:{bold:false,size:11,bg:'#fff',color:'#000',halign:'left',border:'none'}};ssData[key].value=val;}
 
@@ -396,10 +408,19 @@ function delCol(){if(ssCols<=1)return;for(let r=0;r<ssRows;r++)delete ssData[r+'
 
 function mergeSelected(){
   if(!selectedCell)return;
-  // 简化版：合并当前选中格和右边一格
-  const r=selectedCell.r, c=selectedCell.c;
-  if(findMerge(r,c)||findMerge(r,c+1))return;
-  ssMerges.push({r1:r,c1:c,r2:r,c2:c+1});
+  let r1=selectedCell.r, c1=selectedCell.c;
+  let r2=r1, c2=c1;
+  // 有 Shift 范围 → 合并矩形
+  if(rangeEnd){
+    r1=Math.min(selectedCell.r,rangeEnd.r);r2=Math.max(selectedCell.r,rangeEnd.r);
+    c1=Math.min(selectedCell.c,rangeEnd.c);c2=Math.max(selectedCell.c,rangeEnd.c);
+  }else{
+    // 无范围 → 向右合并一格
+    c2=c1+1;if(c2>=ssCols)return;
+  }
+  if(ssMerges.some(m=>!(r2<m.r1||r1>m.r2||c2<m.c1||c1>m.c2)))return;
+  ssMerges.push({r1,c1,r2,c2});
+  selectedCell=null;rangeEnd=null;
   renderSpreadsheet();
 }
 function unmergeSelected(){
