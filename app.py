@@ -492,9 +492,7 @@ async def api_generate_spreadsheet(request: Request):
     code_cache[sid] = result
 
     return {
-        "dto": result["dto"],
         "template": result["template"],
-        "dto_name": result["dto_name"],
         "template_name": result["template_name"],
         "session_id": sid,
     }
