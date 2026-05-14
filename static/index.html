@@ -110,10 +110,13 @@ th { background: #e8f0fe; font-weight: 600; position: sticky; top: 0; }
 <!-- ==================== 功能3 ==================== -->
 <div class="layout panel" id="panel3">
   <div class="card">
-    <h2>1. DDL 导入</h2>
-    <textarea id="ddlInput" placeholder="粘贴 CREATE TABLE 语句&#10;支持 MySQL / PostgreSQL / Oracle&#10;多个表用分号分隔" style="width:100%;height:120px;font-size:11px;border:1px solid #ddd;border-radius:4px;padding:6px;resize:vertical;"></textarea>
-    <button class="btn btn-primary" id="parseDdlBtn" style="margin-top:8px;">🔍 解析 DDL</button>
-    <div id="ddlResult" style="margin-top:8px;font-size:11px;"></div>
+    <h2>1. SQL 查询</h2>
+    <textarea id="sqlInput" placeholder="粘贴 SQL 查询语句&#10;如：SELECT order_no, amount FROM t_order&#10;支持 JOIN、子查询等任意 SQL" style="width:100%;height:100px;font-size:11px;border:1px solid #ddd;border-radius:4px;padding:6px;resize:vertical;"></textarea>
+    <div style="display:flex;gap:6px;margin-top:8px;">
+      <button class="btn" id="parseSqlBtn" style="background:#1a73e8;color:#fff;flex:1;">📋 解析为统一查询</button>
+      <button id="clearSqlBtn" style="padding:7px 12px;border:1px solid #ddd;border-radius:6px;font-size:12px;cursor:pointer;background:#fff;">清空</button>
+    </div>
+    <div id="sqlResult" style="margin-top:8px;font-size:11px;"></div>
     <h2 style="margin-top:14px;">2. 配置</h2>
     <div class="config-row"><label>类名</label><input id="className3" value="SpreadsheetExport"></div>
     <div class="config-row"><label>包名</label><input id="packageName3" value="com.example"></div>
@@ -140,7 +143,7 @@ th { background: #e8f0fe; font-weight: 600; position: sticky; top: 0; }
       <div style="font-size:10px;color:#999;margin-top:4px;">点击单元格编辑内容 · 右键或点格式按钮设置样式 · 拖选多格后点合并</div>
     </div>
     <div class="card" style="margin-top:12px;">
-      <h2>4. 列映射 (DDL → 列)</h2>
+      <h2>4. 列映射 (SQL → 列)</h2>
       <div id="mappingArea"><div class="msg">请先解析 DDL</div></div>
     </div>
   </div>
@@ -339,7 +342,7 @@ let ssRows=3, ssCols=5;
 let ssData={};   // "r,c" -> {value, style:{bold,size,bg,color,halign,border}}
 let ssMerges=[]; // [{r1,c1,r2,c2}]
 let selectedCell=null, selectedRange=null;
-let ddlTables=[], ddlAllColumns=[];
+let ddlTables=[], ddlAllColumns=[], sqlColumns=[], sqlText='', cellSqls={};  // r,c → sql string
 
 // ---- 初始化表格 ----
 function initSpreadsheet(){
@@ -364,7 +367,7 @@ function renderSpreadsheet(){
       const styleStr=`font-weight:${s.bold?'bold':'normal'};font-size:${s.size||11}px;background:${s.bg||'#fff'};color:${s.color||'#000'};text-align:${s.halign||'left'};border:1px solid ${s.border==='thin'?'#999':'#ddd'};min-width:90px;padding:2px 4px;cursor:cell;`;
       const rs=merged?merged.r2-merged.r1+1:1, cs=merged?merged.c2-merged.c1+1:1;
       const rsAttr=rs>1?` rowspan="${rs}"`:''; const csAttr=cs>1?` colspan="${cs}"`:'';
-      h+=`<td${rsAttr}${csAttr} style="${styleStr}" data-r="${r}" data-c="${c}" onclick="cellClicked(${r},${c})" oncontextmenu="cellRightClick(event,${r},${c})" contenteditable="true" oninput="cellEdited(${r},${c},this.textContent)">${esc(d.value||'')}</td>`;
+      h+=`<td${rsAttr}${csAttr} style="${styleStr}" data-r="${r}" data-c="${c}" onclick="cellClicked(${r},${c})" ondblclick="cellDblClick(${r},${c})" oncontextmenu="cellRightClick(event,${r},${c})" contenteditable="true" oninput="cellEdited(${r},${c},this.textContent)">${esc(d.value||'')}</td>`;
     }
     h+='</tr>';
   }
@@ -418,34 +421,83 @@ function applyFormat(){
   renderSpreadsheet();
 }
 
-// ---- DDL ----
-$('#parseDdlBtn').addEventListener('click',async()=>{
-  const sql=$('#ddlInput').value.trim();
-  if(!sql)return;
-  try{
-    const r=await fetch('/api/parse-ddl',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sql})});
-    if(!r.ok){const e=await r.json();throw new Error(e.detail)}
-    const d=await r.json(); ddlTables=d.tables;
-    ddlAllColumns=[];
-    ddlTables.forEach(t=>{t.columns.forEach(c=>{c.table=t.name; ddlAllColumns.push(c)})});
-    let h='';
-    ddlTables.forEach(t=>{h+=`<div style="margin:4px 0;font-weight:600;">📋 ${t.name}</div>`;t.columns.forEach(c=>h+=`<div style="font-size:10px;padding-left:12px;">${c.name} (${c.raw_type}) → Java: ${c.java_type}${c.comment?' — '+c.comment:''}</div>`)});
-    if(!ddlTables.length)h='未解析到任何表';
-    $('#ddlResult').innerHTML=h;
-    updateMappings();
-  }catch(e){$('#ddlResult').innerHTML=`<span class="error">${e.message}</span>`}
+// ---- SQL ----
+function parseSqlColumns(sql){
+  // 用简单正则提取 SELECT 后的列名和别名
+  const m=sql.match(/SELECT\s+(.+?)\s+FROM\s/i);
+  if(!m)return[];
+  const colsPart=m[1];
+  const cols=[];
+  // 按逗号分割（简单：不考虑括号内的逗号）
+  const parts=colsPart.split(',');
+  for(const p of parts){
+    const trimmed=p.trim();
+    // 匹配: expr AS alias, expr alias, 或 just column
+    let asMatch=trimmed.match(/(?:AS\s+)?(\w+)\s*$/i);
+    // 排除关键字
+    const keywords=['JOIN','LEFT','RIGHT','INNER','OUTER','ON','WHERE','AND','OR','FROM','SELECT'];
+    if(asMatch&&!keywords.includes(asMatch[1].toUpperCase())){
+      cols.push({name:asMatch[1], type:'String'});
+    }else{
+      // 取最后一个词
+      const words=trimmed.split(/[\s.]+/);
+      const last=words[words.length-1].replace(/[`"'\]]/g,'').replace(/^\[/,'');
+      if(last&&!/^(SELECT|FROM|WHERE|JOIN|LEFT|RIGHT|INNER|ON|AND|OR)$/i.test(last)){
+        cols.push({name:last,type:'String'});
+      }
+    }
+  }
+  return cols;
+}
+
+$('#parseSqlBtn').addEventListener('click',()=>{
+  sqlText=$('#sqlInput').value.trim();
+  if(!sqlText){$('#sqlResult').innerHTML='<span class="error">请先输入 SQL</span>';return}
+  sqlColumns=parseSqlColumns(sqlText);
+  cellSqls={}; // 清空单元格 SQL
+  let h=`<div style="font-weight:600;">📋 统一查询 — ${sqlColumns.length} 个结果列：</div>`;
+  sqlColumns.forEach(c=>h+=`<div style="font-size:10px;padding-left:12px;">${c.name} (${c.type})</div>`);
+  h+=`<div style="font-size:10px;color:#999;margin-top:4px;">每个列映射对应 SQL 结果中的一列<br>点击表格单元格可为此单元格单独指定 SQL</div>`;
+  $('#sqlResult').innerHTML=h;
+  updateMappings();
 });
+$('#clearSqlBtn').addEventListener('click',()=>{$('#sqlInput').value='';sqlText='';sqlColumns=[];cellSqls={};$('#sqlResult').innerHTML='';updateMappings()});
 
 function updateMappings(){
   const area=$('#mappingArea');
-  if(!ddlAllColumns.length){area.innerHTML='<div class="msg">请先解析 DDL</div>';return}
-  let h='';
+  if(!sqlColumns.length&&!Object.keys(cellSqls).length){
+    let msg='请先输入 SQL 并点「解析为统一查询」，或点击表格单元格指定 SQL';
+    area.innerHTML=`<div class="msg" style="font-size:11px;">${msg}</div>`;
+    return;
+  }
+  let h='<div style="margin-bottom:6px;font-size:11px;color:#666;">每列映射到 SQL 结果字段（或选固定值）</div>';
   for(let c=0;c<ssCols;c++){
     h+=`<div class="config-row"><label>列 ${colLetter(c)}</label><select class="map-select" data-col="${c}"><option value="">-- 固定值 --</option>`;
-    ddlAllColumns.forEach(col=>h+=`<option value="${col.table}.${col.name}">${col.table}.${col.name} (${col.java_type})</option>`);
+    if(sqlColumns.length){
+      sqlColumns.forEach(col=>h+=`<option value="sql:${col.name}">${col.name}</option>`);
+    }
     h+=`</select><input class="map-fixed" placeholder="固定值" style="flex:0.5;margin-left:4px;font-size:11px;padding:3px 6px;border:1px solid #ddd;border-radius:4px;"></div>`;
   }
+  // 单元格 SQL 摘要
+  const cellKeys=Object.keys(cellSqls);
+  if(cellKeys.length){
+    h+='<div style="margin-top:8px;font-size:11px;font-weight:600;">📌 单元格独立 SQL：</div>';
+    cellKeys.forEach(key=>{
+      const [r,c]=key.split(',').map(Number);
+      h+=`<div style="font-size:10px;padding-left:12px;">${colLetter(c)}${r+1}: ${cellSqls[key].substring(0,60)}...</div>`;
+    });
+  }
   area.innerHTML=h;
+}
+
+// 双击单元格设置 SQL
+function cellDblClick(r,c){
+  const key=r+','+c;
+  const existing=cellSqls[key]||'';
+  const sql=prompt(`为单元格 ${colLetter(c)}${r+1} 设置 SQL（留空取消）:`,existing);
+  if(sql===null)return;
+  if(sql.trim()){cellSqls[key]=sql.trim()}else{delete cellSqls[key]}
+  updateMappings();
 }
 
 function collectSpreadsheet(){
@@ -461,10 +513,10 @@ function collectSpreadsheet(){
   const fixeds=document.querySelectorAll('.map-fixed');
   for(let i=0;i<selects.length;i++){
     const val=selects[i].value, fixed=fixeds[i]?fixeds[i].value.trim():'';
-    if(val){const [table,col]=val.split('.');const found=ddlAllColumns.find(x=>x.table===table&&x.name===col);mappings.push({col:i,source:'ddl',table,col,type:found?found.java_type:'String',comment:found?found.comment:''})}
+    if(val.startsWith('sql:')){mappings.push({col:i,source:'sql',column:val.substring(4),type:'String'})}
     else{mappings.push({col:i,source:'fixed',value:fixed||''})}
   }
-  return {rows:ssRows,cols:ssCols,cells,merges,col_widths,mappings};
+  return {rows:ssRows,cols:ssCols,cells,merges,col_widths,mappings,sql:sqlText,cell_sqls:cellSqls};
 }
 
 $('#generateBtn3').addEventListener('click',async()=>{

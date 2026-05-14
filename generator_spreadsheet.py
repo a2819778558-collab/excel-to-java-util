@@ -102,6 +102,11 @@ class SpreadsheetGenerator:
         return "\n".join(lines)
 
     def _generate_template(self, ss: dict, class_name: str, data_class: str, pkg: str) -> str:
+        sql = ss.get("sql", "")
+        cell_sqls = ss.get("cell_sqls", {})
+        has_sql = bool(sql)
+        has_cell_sqls = bool(cell_sqls)
+
         lines = []
         lines.append(f"package {pkg};")
         lines.append("")
@@ -110,28 +115,23 @@ class SpreadsheetGenerator:
         lines.append("import org.apache.poi.xssf.usermodel.XSSFWorkbook;")
         lines.append("")
         lines.append("import java.util.List;")
-        imports_needed = set()
-        for c in ss.get("mappings", []):
-            t = c.get("type", "String")
-            if t == "BigDecimal":
-                imports_needed.add("import java.math.BigDecimal;")
-            elif t == "Date":
-                imports_needed.add("import java.util.Date;")
-        for imp in sorted(imports_needed):
-            lines.append(imp)
+        lines.append("import java.util.Map;")
+        lines.append("import java.util.HashMap;")
+        if has_sql or has_cell_sqls:
+            lines.append("import java.sql.*;")
+            lines.append("import javax.sql.DataSource;")
         lines.append("")
 
         lines.append("/**")
         lines.append(f" * {class_name} — Excel 电子表格生成器")
-        lines.append(f" *")
-        lines.append(f" * @author excel-to-java-util")
-        lines.append(f" * @date {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+        lines.append(f" * 数据来源：{'SQL 查询' if has_sql else '手动填入'}")
         lines.append(" */")
         lines.append(f"public class {class_name} {{")
         lines.append("")
 
-        # create() method
-        lines.append(f"    public static Workbook create(List<{data_class}> dataList) {{")
+        # create(DataSource) method
+        params = "DataSource ds" if has_sql or has_cell_sqls else ""
+        lines.append(f"    public static Workbook create({params}) throws Exception {{")
         lines.append("        Workbook wb = new XSSFWorkbook();")
         lines.append(f"        Sheet sheet = wb.createSheet(\"Sheet1\");")
         lines.append("")
@@ -140,13 +140,12 @@ class SpreadsheetGenerator:
             if w:
                 lines.append(f"        sheet.setColumnWidth({i}, (int)({w} * 256));")
         lines.append("")
-
         lines.append("        // 样式")
         lines.append("        CellStyle[] styles = createStyles(wb);")
         lines.append("")
 
-        lines.append("        // 标题/固定行")
-        static_rows = ss.get("rows", 3) - 1  # 默认最后一行是数据模板
+        # Title/header rows
+        static_rows = ss.get("rows", 3) - 1
         lines.append(f"        int staticRows = {static_rows};")
         for i in range(static_rows):
             lines.append(f"        Row row{i} = sheet.createRow({i});")
@@ -164,76 +163,99 @@ class SpreadsheetGenerator:
                     lines.append(f"        }}")
             lines.append("")
 
-        lines.append("        // 合并单元格")
+        # Merge regions
         for m in ss.get("merges", []):
             r, c = m.get("row", 0), m.get("col", 0)
             rs, cs = m.get("rowspan", 1), m.get("colspan", 1)
             if r < static_rows:
                 lines.append(f"        sheet.addMergedRegion(new CellRangeAddress({r},{r+rs-1},{c},{c+cs-1}));")
-        lines.append("")
 
-        lines.append("        // 数据行")
-        lines.append("        for (int i = 0; i < dataList.size(); i++) {")
-        lines.append(f"            {data_class} data = dataList.get(i);")
-        lines.append(f"            int rowIdx = staticRows + i;")
-        lines.append(f"            Row row = sheet.createRow(rowIdx);")
-        lines.append("")
+        # SQL data execution
+        if has_sql:
+            escaped_sql = self._java_escape(sql)
+            lines.append("")
+            lines.append("        // 执行统一 SQL 查询")
+            lines.append(f'        String masterSql = "{escaped_sql}";')
+            lines.append("        java.util.List<Map<String, Object>> dataRows = new java.util.ArrayList<>();")
+            lines.append("        try (Connection conn = ds.getConnection();")
+            lines.append("             PreparedStatement ps = conn.prepareStatement(masterSql);")
+            lines.append("             ResultSet rs = ps.executeQuery()) {")
+            lines.append("            ResultSetMetaData meta = rs.getMetaData();")
+            lines.append("            while (rs.next()) {")
+            lines.append("                Map<String, Object> row = new HashMap<>();")
+            lines.append("                for (int i = 1; i <= meta.getColumnCount(); i++) {")
+            lines.append("                    row.put(meta.getColumnLabel(i), rs.getObject(i));")
+            lines.append("                }")
+            lines.append("                dataRows.add(row);")
+            lines.append("            }")
+            lines.append("        }")
+            lines.append("")
 
-        for c in ss.get("mappings", []):
-            ci = c.get("col", 0)
-            src = c.get("source", "fixed")
+            lines.append("        // 数据行")
+            lines.append("        for (int i = 0; i < dataRows.size(); i++) {")
+            lines.append("            Map<String, Object> rowMap = dataRows.get(i);")
+            lines.append(f"            int rowIdx = staticRows + i;")
+            lines.append(f"            Row row = sheet.createRow(rowIdx);")
 
-            if src == "ddl":
-                field = self._to_field_name(c.get("column", "col"))
-                getter = f"get{field[0].upper() + field[1:]}"
-                jtype = c.get("type", "String")
-                sid = 0
-                for cell in ss.get("cells", []):
-                    if cell.get("row") == ss.get("rows", 3) - 1 and cell.get("col") == ci:
-                        sid = cell.get("style_id", 0)
-                        break
-                lines.append(f"            {{")
-                lines.append(f"                Cell cell = row.createCell({ci});")
-                lines.append(f"                cell.setCellStyle(styles[{sid}]);")
-                if jtype == "String":
-                    lines.append(f"                if (data.{getter}() != null) cell.setCellValue(data.{getter}());")
-                elif jtype == "BigDecimal":
-                    lines.append(f"                if (data.{getter}() != null) cell.setCellValue(data.{getter}().doubleValue());")
-                elif jtype in ("Integer", "Long"):
-                    lines.append(f"                if (data.{getter}() != null) cell.setCellValue(data.{getter}());")
-                elif jtype == "Date":
-                    lines.append(f"                if (data.{getter}() != null) cell.setCellValue(data.{getter}());")
-                else:
-                    lines.append(f"                if (data.{getter}() != null) cell.setCellValue(String.valueOf(data.{getter}()));")
-                lines.append(f"            }}")
-            elif src == "fixed":
-                val = c.get("value", "")
-                escaped = self._java_escape(str(val)) if val else ""
-                sid = 0
-                for cell in ss.get("cells", []):
-                    if cell.get("row") == ss.get("rows", 3) - 1 and cell.get("col") == ci:
-                        sid = cell.get("style_id", 0)
-                        break
-                lines.append(f"            {{")
-                lines.append(f"                Cell cell = row.createCell({ci});")
-                lines.append(f"                cell.setCellStyle(styles[{sid}]);")
-                lines.append(f'                cell.setCellValue("{escaped}");')
-                lines.append(f"            }}")
+            for mc in ss.get("mappings", []):
+                ci = mc.get("col", 0)
+                src = mc.get("source", "fixed")
+                if src == "sql":
+                    col = mc.get("column", "col")
+                    lines.append(f"            {{")
+                    lines.append(f"                Object val = rowMap.get(\"{col}\");")
+                    lines.append(f"                Cell cell = row.createCell({ci});")
+                    lines.append(f"                cell.setCellStyle(styles[0]);")
+                    lines.append(f"                if (val != null) cell.setCellValue(String.valueOf(val));")
+                    lines.append(f"            }}")
+                elif src == "fixed":
+                    val = mc.get("value", "")
+                    escaped = self._java_escape(str(val)) if val else ""
+                    lines.append(f"            {{")
+                    lines.append(f"                Cell cell = row.createCell({ci});")
+                    lines.append(f"                cell.setCellStyle(styles[0]);")
+                    lines.append(f'                cell.setCellValue("{escaped}");')
+                    lines.append(f"            }}")
+            lines.append("        }")
+            lines.append("")
 
-        lines.append("        }")
-        lines.append("")
+            # Cell-level SQLs
+            if has_cell_sqls:
+                lines.append("        // 单元格独立 SQL 填充")
+                for key, cell_sql in cell_sqls.items():
+                    parts = key.split(",")
+                    if len(parts) == 2:
+                        r, c = int(parts[0]), int(parts[1])
+                        escaped = self._java_escape(cell_sql)
+                        lines.append(f"        try (Connection conn = ds.getConnection();")
+                        lines.append(f"             PreparedStatement ps = conn.prepareStatement(\"{escaped}\");")
+                        lines.append(f"             ResultSet rs = ps.executeQuery()) {{")
+                        lines.append(f"            if (rs.next()) {{")
+                        lines.append(f"                Row cellRow = sheet.getRow(staticRows + {r - static_rows});")
+                        lines.append(f"                if (cellRow == null) cellRow = sheet.createRow(staticRows + {r - static_rows});")
+                        lines.append(f"                Cell cell = cellRow.getCell({c});")
+                        lines.append(f"                if (cell == null) cell = cellRow.createCell({c});")
+                        lines.append(f"                Object val = rs.getObject(1);")
+                        lines.append(f"                if (val != null) cell.setCellValue(String.valueOf(val));")
+                        lines.append(f"            }}")
+                        lines.append(f"        }}")
+        else:
+            # No SQL - manual data fill placeholder
+            lines.append("")
+            lines.append("        // 无 SQL — 请在此处填入数据逻辑")
+            lines.append("")
+
         lines.append("        return wb;")
         lines.append("    }")
         lines.append("")
 
-        # createStyles stub
+        # createStyles
         lines.append("    private static CellStyle[] createStyles(Workbook wb) {")
         lines.append("        CellStyle[] styles = new CellStyle[1];")
         lines.append("        styles[0] = wb.createCellStyle();")
         lines.append("        return styles;")
         lines.append("    }")
         lines.append("")
-
         lines.append("}")
         return "\n".join(lines)
 
