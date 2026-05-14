@@ -59,6 +59,7 @@ th { background: #e8f0fe; font-weight: 600; position: sticky; top: 0; }
 <div class="tabs">
   <div class="tab active" data-panel="panel1">📊 功能1：Excel解析 → Entity + Util</div>
   <div class="tab" data-panel="panel2">🎨 功能2：Excel模板 → POI生成代码</div>
+  <div class="tab" data-panel="panel3">✏️ 功能3：在线表格编辑 + DDL映射</div>
 </div>
 
 <div class="layout panel active" id="panel1">
@@ -103,6 +104,64 @@ th { background: #e8f0fe; font-weight: 600; position: sticky; top: 0; }
   <div>
     <div class="card code-section"><h2>XxxData.java (DTO)</h2><div class="code-header"><span class="filename" id="dtoFilename">—</span><button class="btn btn-download hidden" id="downloadDto">⬇</button></div><div class="code-block" id="dtoCode">// 生成后显示</div></div>
     <div class="card code-section"><h2>XxxExport.java (Template)</h2><div class="code-header"><span class="filename" id="templateFilename">—</span><button class="btn btn-download hidden" id="downloadTemplate">⬇</button></div><div class="code-block" id="templateCode">// 生成后显示</div></div>
+  </div>
+</div>
+
+<!-- ==================== 功能3 ==================== -->
+<div class="layout panel" id="panel3">
+  <div class="card">
+    <h2>1. DDL 导入</h2>
+    <textarea id="ddlInput" placeholder="粘贴 CREATE TABLE 语句&#10;支持 MySQL / PostgreSQL / Oracle&#10;多个表用分号分隔" style="width:100%;height:120px;font-size:11px;border:1px solid #ddd;border-radius:4px;padding:6px;resize:vertical;"></textarea>
+    <button class="btn btn-primary" id="parseDdlBtn" style="margin-top:8px;">🔍 解析 DDL</button>
+    <div id="ddlResult" style="margin-top:8px;font-size:11px;"></div>
+    <h2 style="margin-top:14px;">2. 配置</h2>
+    <div class="config-row"><label>类名</label><input id="className3" value="SpreadsheetExport"></div>
+    <div class="config-row"><label>包名</label><input id="packageName3" value="com.example"></div>
+    <button class="btn btn-primary" id="generateBtn3">🚀 生成代码</button>
+    <div class="status" id="genStatus3"></div>
+  </div>
+  <div>
+    <div class="card"><h2>3. 可编辑表格 (5×3)</h2>
+      <div id="spreadsheetToolbar" style="margin-bottom:6px;display:flex;gap:4px;flex-wrap:wrap;">
+        <button onclick="addRow()" style="font-size:11px;padding:3px 8px;">+ 行</button>
+        <button onclick="addCol()" style="font-size:11px;padding:3px 8px;">+ 列</button>
+        <button onclick="delRow()" style="font-size:11px;padding:3px 8px;">− 行</button>
+        <button onclick="delCol()" style="font-size:11px;padding:3px 8px;">− 列</button>
+        <span style="margin:0 4px;">|</span>
+        <button onclick="mergeSelected()" style="font-size:11px;padding:3px 8px;">🔗 合并</button>
+        <button onclick="unmergeSelected()" style="font-size:11px;padding:3px 8px;">✂ 取消合并</button>
+        <span style="margin:0 4px;">|</span>
+        <button onclick="openFormatPanel()" style="font-size:11px;padding:3px 8px;">🎨 格式</button>
+        <span id="selectedCellLabel" style="font-size:11px;color:#999;margin-left:8px;"></span>
+      </div>
+      <div class="table-wrap" style="max-height:400px;">
+        <table id="ssTable" style="table-layout:fixed;"></table>
+      </div>
+      <div style="font-size:10px;color:#999;margin-top:4px;">点击单元格编辑内容 · 右键或点格式按钮设置样式 · 拖选多格后点合并</div>
+    </div>
+    <div class="card" style="margin-top:12px;">
+      <h2>4. 列映射 (DDL → 列)</h2>
+      <div id="mappingArea"><div class="msg">请先解析 DDL</div></div>
+    </div>
+  </div>
+  <div>
+    <div class="card code-section"><h2>XxxData.java</h2><div class="code-header"><span class="filename" id="dtoName3">—</span><button class="btn btn-download hidden" id="downloadDto3">⬇</button></div><div class="code-block" id="dtoCode3">// 生成后显示</div></div>
+    <div class="card code-section"><h2>XxxExport.java</h2><div class="code-header"><span class="filename" id="tplName3">—</span><button class="btn btn-download hidden" id="downloadTpl3">⬇</button></div><div class="code-block" id="tplCode3">// 生成后显示</div></div>
+  </div>
+</div>
+
+<!-- 格式编辑弹窗 -->
+<div id="formatModal" class="hidden" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#fff;border-radius:10px;padding:20px;box-shadow:0 4px 20px rgba(0,0,0,.3);z-index:1000;min-width:300px;">
+  <h3 style="margin-bottom:12px;">单元格格式</h3>
+  <div class="config-row"><label>加粗</label><input type="checkbox" id="fmtBold"></div>
+  <div class="config-row"><label>字号</label><input type="number" id="fmtSize" value="11" min="6" max="48" style="width:60px;"></div>
+  <div class="config-row"><label>背景色</label><input type="color" id="fmtBg" value="#ffffff"></div>
+  <div class="config-row"><label>字体色</label><input type="color" id="fmtColor" value="#000000"></div>
+  <div class="config-row"><label>水平对齐</label><select id="fmtHAlign"><option value="left">左</option><option value="center">中</option><option value="right">右</option></select></div>
+  <div class="config-row"><label>边框</label><select id="fmtBorder"><option value="none">无</option><option value="thin">细线</option></select></div>
+  <div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end;">
+    <button onclick="applyFormat()" class="btn btn-primary" style="width:auto;">应用</button>
+    <button onclick="document.getElementById('formatModal').classList.add('hidden')" style="padding:7px 16px;border:1px solid #ddd;border-radius:6px;cursor:pointer;background:#fff;">取消</button>
   </div>
 </div>
 
@@ -274,6 +333,152 @@ function toFieldName(text){if(!text)return'field';if(/^[a-zA-Z0-9_ ]+$/.test(tex
 function hashCode(s){let h=0;for(let i=0;i<s.length;i++)h=((h<<5)-h)+s.charCodeAt(i);return h}
 function colLetter(i){let r='',n=i;while(n>=0){r=String.fromCharCode(65+n%26)+r;n=Math.floor(n/26)-1}return r}
 function esc(s){return s?String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'):''}
+
+// ============ 功能3 ============
+let ssRows=3, ssCols=5;
+let ssData={};   // "r,c" -> {value, style:{bold,size,bg,color,halign,border}}
+let ssMerges=[]; // [{r1,c1,r2,c2}]
+let selectedCell=null, selectedRange=null;
+let ddlTables=[], ddlAllColumns=[];
+
+// ---- 初始化表格 ----
+function initSpreadsheet(){
+  ssData={}; ssMerges=[];
+  for(let r=0;r<ssRows;r++)for(let c=0;c<ssCols;c++)ssData[r+','+c]={value:'', style:{bold:false,size:11,bg:'#ffffff',color:'#000000',halign:'left',border:'none'}};
+  renderSpreadsheet();
+}
+initSpreadsheet();
+
+function renderSpreadsheet(){
+  let h='<thead><tr><th></th>';
+  for(let c=0;c<ssCols;c++)h+=`<th style="text-align:center;font-size:10px;">${colLetter(c)}</th>`;
+  h+='</tr></thead><tbody>';
+  for(let r=0;r<ssRows;r++){
+    h+='<tr><td style="text-align:center;font-size:10px;background:#e8f0fe;">'+(r+1)+'</td>';
+    for(let c=0;c<ssCols;c++){
+      const key=r+','+c, d=ssData[key]||{value:'',style:{}};
+      const s=d.style||{};
+      const merged=findMerge(r,c);
+      const isMergeCell=merged&&!(merged.r1===r&&merged.c1===c);
+      if(isMergeCell){h+='<td class="merge-cell"></td>';continue}
+      const styleStr=`font-weight:${s.bold?'bold':'normal'};font-size:${s.size||11}px;background:${s.bg||'#fff'};color:${s.color||'#000'};text-align:${s.halign||'left'};border:1px solid ${s.border==='thin'?'#999':'#ddd'};min-width:90px;padding:2px 4px;cursor:cell;`;
+      const rs=merged?merged.r2-merged.r1+1:1, cs=merged?merged.c2-merged.c1+1:1;
+      const rsAttr=rs>1?` rowspan="${rs}"`:''; const csAttr=cs>1?` colspan="${cs}"`:'';
+      h+=`<td${rsAttr}${csAttr} style="${styleStr}" data-r="${r}" data-c="${c}" onclick="cellClicked(${r},${c})" oncontextmenu="cellRightClick(event,${r},${c})" contenteditable="true" oninput="cellEdited(${r},${c},this.textContent)">${esc(d.value||'')}</td>`;
+    }
+    h+='</tr>';
+  }
+  h+='</tbody>';
+  $('#ssTable').innerHTML=h;
+}
+
+function cellClicked(r,c){selectedCell={r,c}; $('#selectedCellLabel').textContent=`选中: ${colLetter(c)}${r+1}`;}
+function cellRightClick(e,r,c){e.preventDefault();cellClicked(r,c); openFormatPanel();}
+function cellEdited(r,c,val){const key=r+','+c;if(!ssData[key])ssData[key]={value:'',style:{bold:false,size:11,bg:'#fff',color:'#000',halign:'left',border:'none'}};ssData[key].value=val;}
+
+function findMerge(r,c){return ssMerges.find(m=>r>=m.r1&&r<=m.r2&&c>=m.c1&&c<=m.c2)}
+function addRow(){ssRows++;for(let c=0;c<ssCols;c++)ssData[(ssRows-1)+','+c]={value:'',style:{bold:false,size:11,bg:'#fff',color:'#000',halign:'left',border:'none'}};renderSpreadsheet()}
+function addCol(){for(let r=0;r<ssRows;r++)ssData[r+','+ssCols]={value:'',style:{bold:false,size:11,bg:'#fff',color:'#000',halign:'left',border:'none'}};ssCols++;renderSpreadsheet();updateMappings()}
+function delRow(){if(ssRows<=1)return;for(let c=0;c<ssCols;c++)delete ssData[(ssRows-1)+','+c];ssMerges=ssMerges.filter(m=>m.r2<ssRows-1);ssRows--;renderSpreadsheet()}
+function delCol(){if(ssCols<=1)return;for(let r=0;r<ssRows;r++)delete ssData[r+','+(ssCols-1)];ssMerges=ssMerges.filter(m=>m.c2<ssCols-1);ssCols--;renderSpreadsheet();updateMappings()}
+
+function mergeSelected(){
+  if(!selectedCell)return;
+  // 简化版：合并当前选中格和右边一格
+  const r=selectedCell.r, c=selectedCell.c;
+  if(findMerge(r,c)||findMerge(r,c+1))return;
+  ssMerges.push({r1:r,c1:c,r2:r,c2:c+1});
+  renderSpreadsheet();
+}
+function unmergeSelected(){
+  if(!selectedCell)return;
+  ssMerges=ssMerges.filter(m=>!(m.r1===selectedCell.r&&m.c1===selectedCell.c));
+  renderSpreadsheet();
+}
+
+function openFormatPanel(){
+  if(!selectedCell)return;
+  const key=selectedCell.r+','+selectedCell.c, d=ssData[key];
+  if(!d)return;
+  const s=d.style||{};
+  $('#fmtBold').checked=!!s.bold;
+  $('#fmtSize').value=s.size||11;
+  $('#fmtBg').value=s.bg||'#ffffff';
+  $('#fmtColor').value=s.color||'#000000';
+  $('#fmtHAlign').value=s.halign||'left';
+  $('#fmtBorder').value=s.border||'none';
+  document.getElementById('formatModal').classList.remove('hidden');
+}
+function applyFormat(){
+  if(!selectedCell)return;
+  const key=selectedCell.r+','+selectedCell.c, d=ssData[key];
+  if(!d)return;
+  d.style={bold:$('#fmtBold').checked,size:parseInt($('#fmtSize').value)||11,bg:$('#fmtBg').value,color:$('#fmtColor').value,halign:$('#fmtHAlign').value,border:$('#fmtBorder').value};
+  document.getElementById('formatModal').classList.add('hidden');
+  renderSpreadsheet();
+}
+
+// ---- DDL ----
+$('#parseDdlBtn').addEventListener('click',async()=>{
+  const sql=$('#ddlInput').value.trim();
+  if(!sql)return;
+  try{
+    const r=await fetch('/api/parse-ddl',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sql})});
+    if(!r.ok){const e=await r.json();throw new Error(e.detail)}
+    const d=await r.json(); ddlTables=d.tables;
+    ddlAllColumns=[];
+    ddlTables.forEach(t=>{t.columns.forEach(c=>{c.table=t.name; ddlAllColumns.push(c)})});
+    let h='';
+    ddlTables.forEach(t=>{h+=`<div style="margin:4px 0;font-weight:600;">📋 ${t.name}</div>`;t.columns.forEach(c=>h+=`<div style="font-size:10px;padding-left:12px;">${c.name} (${c.raw_type}) → Java: ${c.java_type}${c.comment?' — '+c.comment:''}</div>`)});
+    if(!ddlTables.length)h='未解析到任何表';
+    $('#ddlResult').innerHTML=h;
+    updateMappings();
+  }catch(e){$('#ddlResult').innerHTML=`<span class="error">${e.message}</span>`}
+});
+
+function updateMappings(){
+  const area=$('#mappingArea');
+  if(!ddlAllColumns.length){area.innerHTML='<div class="msg">请先解析 DDL</div>';return}
+  let h='';
+  for(let c=0;c<ssCols;c++){
+    h+=`<div class="config-row"><label>列 ${colLetter(c)}</label><select class="map-select" data-col="${c}"><option value="">-- 固定值 --</option>`;
+    ddlAllColumns.forEach(col=>h+=`<option value="${col.table}.${col.name}">${col.table}.${col.name} (${col.java_type})</option>`);
+    h+=`</select><input class="map-fixed" placeholder="固定值" style="flex:0.5;margin-left:4px;font-size:11px;padding:3px 6px;border:1px solid #ddd;border-radius:4px;"></div>`;
+  }
+  area.innerHTML=h;
+}
+
+function collectSpreadsheet(){
+  const cells=[]; const merges=[];
+  for(const key in ssData){
+    const [r,c]=key.split(',').map(Number);
+    cells.push({row:r,col:c,value:ssData[key].value,style:ssData[key].style});
+  }
+  ssMerges.forEach(m=>merges.push({row:m.r1,col:m.c1,rowspan:m.r2-m.r1+1,colspan:m.c2-m.c1+1}));
+  const col_widths=[]; for(let c=0;c<ssCols;c++)col_widths.push(14);
+  const mappings=[];
+  const selects=document.querySelectorAll('.map-select');
+  const fixeds=document.querySelectorAll('.map-fixed');
+  for(let i=0;i<selects.length;i++){
+    const val=selects[i].value, fixed=fixeds[i]?fixeds[i].value.trim():'';
+    if(val){const [table,col]=val.split('.');const found=ddlAllColumns.find(x=>x.table===table&&x.name===col);mappings.push({col:i,source:'ddl',table,col,type:found?found.java_type:'String',comment:found?found.comment:''})}
+    else{mappings.push({col:i,source:'fixed',value:fixed||''})}
+  }
+  return {rows:ssRows,cols:ssCols,cells,merges,col_widths,mappings};
+}
+
+$('#generateBtn3').addEventListener('click',async()=>{
+  const b=$('#generateBtn3');b.disabled=true;b.textContent='生成中...';
+  try{
+    const r=await fetch('/api/generate-spreadsheet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({class_name:$('#className3').value,package_name:$('#packageName3').value,spreadsheet:collectSpreadsheet()})});
+    if(!r.ok){const e=await r.json();throw new Error(e.detail)}
+    const d=await r.json();
+    $('#dtoCode3').textContent=d.dto;$('#tplCode3').textContent=d.template;
+    $('#dtoName3').textContent=d.dto_name;$('#tplName3').textContent=d.template_name;
+    ['downloadDto3','downloadTpl3'].forEach(id=>{const btn=document.getElementById(id);btn.classList.remove('hidden');btn.onclick=()=>window.open(`/api/download/${d.session_id}/${id==='downloadDto3'?'dto':'template'}`,'_blank')});
+    b.textContent='✓ 生成成功';b.disabled=false;$('#genStatus3').textContent='✓ 完成';$('#genStatus3').className='status success';
+  }catch(e){$('#genStatus3').textContent='✗ '+e.message;$('#genStatus3').className='status error';b.textContent='🚀 生成代码';b.disabled=false}
+});
 </script>
 </body>
 </html>

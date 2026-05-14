@@ -1,19 +1,24 @@
 """
-Excel → Java 代码生成器 — FastAPI 服务 v3.0
+Excel → Java 代码生成器 — FastAPI 服务 v4.0
 
 功能1 — 解析模式：上传数据 Excel → Entity + Util + DDL SQL
 功能2 — 格式模式：上传模板 Excel → Template + DTO（POI 生成代码）
+功能3 — 电子表格模式：页面编辑表格 + 导入 DDL → DTO + Template
 
 端点：
-  POST /api/upload          → (功能1) 上传 Excel，自动检测表头 + 解析预览
-  POST /api/generate        → (功能1) 生成 Entity + Util + DDL SQL
-  POST /api/upload-format   → (功能2) 上传模板 Excel，解析格式
+  POST /api/upload          → (功能1) 上传 Excel
+  POST /api/generate        → (功能1) 生成 Entity + Util + SQL
+  POST /api/upload-format   → (功能2) 上传模板 Excel
   POST /api/generate-format → (功能2) 生成 Template + DTO
-  GET  /api/download/{sid}/{kind} → 下载代码文件
+  POST /api/parse-ddl       → (功能3) 解析 DDL
+  POST /api/generate-spreadsheet → (功能3) 生成代码
+  GET  /api/download/{sid}/{kind} → 下载
 """
 
 from parser_format import parse_format
 from generator_format import generate_format
+from ddl_parser import parse_ddl, _java_type as ddl_java_type
+from generator_spreadsheet import SpreadsheetGenerator
 
 import os
 import shutil
@@ -432,6 +437,67 @@ def _col_letter(idx: int) -> str:
         result = chr(ord('A') + n % 26) + result
         n = n // 26 - 1
     return result
+
+
+# ==================== 功能3：电子表格模式 ====================
+
+_spreadsheet_gen = SpreadsheetGenerator()
+
+
+@app.post("/api/parse-ddl")
+async def api_parse_ddl(request: Request):
+    """解析 DDL，返回表结构"""
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(400, "请提供 JSON body")
+
+    sql = body.get("sql", "")
+    if not sql.strip():
+        raise HTTPException(400, "DDL 不能为空")
+
+    tables = parse_ddl(sql)
+    tables_data = []
+    for t in tables:
+        cols = []
+        for c in t.columns:
+            cols.append({
+                "name": c.name,
+                "raw_type": c.raw_type,
+                "java_type": ddl_java_type(c.raw_type),
+                "comment": c.comment,
+            })
+        tables_data.append({"name": t.name, "columns": cols})
+
+    return {"tables": tables_data}
+
+
+@app.post("/api/generate-spreadsheet")
+async def api_generate_spreadsheet(request: Request):
+    """根据电子表格 + DDL 映射生成 Java 代码"""
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(400, "请提供 JSON body")
+
+    class_name = body.get("class_name", "SpreadsheetExport")
+    package_name = body.get("package_name", "com.example")
+    spreadsheet = body.get("spreadsheet", {})
+
+    result = _spreadsheet_gen.generate(
+        spreadsheet, class_name=class_name, package_name=package_name,
+    )
+
+    sid = uuid.uuid4().hex[:12]
+    code_cache[sid] = result
+
+    return {
+        "dto": result["dto"],
+        "template": result["template"],
+        "dto_name": result["dto_name"],
+        "template_name": result["template_name"],
+        "session_id": sid,
+    }
 
 
 if __name__ == "__main__":
