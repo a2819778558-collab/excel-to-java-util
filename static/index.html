@@ -345,7 +345,7 @@ function esc(s){return s?String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').re
 let ssRows=3, ssCols=5;
 let ssData={};   // "r,c" -> {value, style:{bold,size,bg,color,halign,border}}
 let ssMerges=[]; // [{r1,c1,r2,c2}]
-let selectedCell=null, rangeEnd=null;  // rangeEnd = Shift+click 选的第二角
+let selectedCell=null, selectedCells=new Set();  // selectedCells = Cmd/Ctrl+点击多选
 let ddlTables=[], ddlAllColumns=[];
 
 // ---- 初始化表格 ----
@@ -370,9 +370,10 @@ function renderSpreadsheet(){
       if(isMergeCell)continue;  // 合并区域内不渲染
       const val=d.value||'';
       const isSql=/^\s*SELECT\b/i.test(val);
-      const bg=isSql?'#e8f0fe':(s.bg||'#fff');
-      const clr=isSql?'#1a73e8':(s.color||'#000');
-      const bd=isSql?'1px solid #1a73e8':('1px solid '+(s.border==='thin'?'#999':'#ddd'));
+      const isSelected=selectedCells.has(key);
+      const bg=isSelected?'#b3d4ff':(isSql?'#e8f0fe':(s.bg||'#fff'));
+      const clr=isSelected?'#000':(isSql?'#1a73e8':(s.color||'#000'));
+      const bd=isSelected?'2px solid #1a73e8':(isSql?'1px solid #1a73e8':('1px solid '+(s.border==='thin'?'#999':'#ddd')));
       const styleStr=`font-weight:${s.bold?'bold':'normal'};font-size:${s.size||11}px;background:${bg};color:${clr};text-align:${s.halign||'left'};border:${bd};min-width:90px;padding:2px 4px;cursor:cell;`;
       const rs=merged?merged.r2-merged.r1+1:1, cs=merged?merged.c2-merged.c1+1:1;
       const rsAttr=rs>1?` rowspan="${rs}"`:''; const csAttr=cs>1?` colspan="${cs}"`:'';
@@ -385,19 +386,32 @@ function renderSpreadsheet(){
 }
 
 function cellClicked(r,c){
-  selectedCell={r,c}; rangeEnd=null;
-  $('#selectedCellLabel').textContent=`选中: ${colLetter(c)}${r+1} (Shift+点另一格选范围)`;
+  const key=r+','+c;
+  selectedCell={r,c};
+  selectedCells.add(key);
+  updateSelectLabel();
+  renderSpreadsheet();
 }
-// Shift+点击 → 设置范围终点
+// Cmd/Ctrl+点击 → 追加/取消选中
 document.addEventListener('click',function(e){
-  if(!e.shiftKey)return;
+  if(!(e.metaKey||e.ctrlKey))return;
   const td=e.target.closest('td[data-r]');
-  if(!td||!selectedCell)return;
-  const r=parseInt(td.dataset.r),c=parseInt(td.dataset.c);
-  rangeEnd={r,c};
-  $('#selectedCellLabel').textContent=`范围: ${colLetter(selectedCell.c)}${selectedCell.r+1} → ${colLetter(c)}${r+1}`;
-});
-function cellRightClick(e,r,c){e.preventDefault();cellClicked(r,c); openFormatPanel();}
+  if(!td)return;
+  e.preventDefault(); e.stopPropagation();
+  const r=parseInt(td.dataset.r),c=parseInt(td.dataset.c),key=r+','+c;
+  if(selectedCells.has(key)) selectedCells.delete(key);
+  else selectedCells.add(key);
+  selectedCell={r,c};
+  updateSelectLabel();
+  renderSpreadsheet();
+},true);
+function updateSelectLabel(){
+  const arr=[...selectedCells];
+  if(!arr.length){$('#selectedCellLabel').textContent='';return}
+  if(arr.length===1){const [r,c]=arr[0].split(',').map(Number);$('#selectedCellLabel').textContent=`选中: ${colLetter(c)}${r+1} (Cmd/Ctrl+点击多选)`}
+  else $('#selectedCellLabel').textContent=`已选 ${arr.length} 格: ${arr.slice(0,5).map(k=>{const[p,q]=k.split(',').map(Number);return colLetter(q)+(p+1)}).join(', ')}${arr.length>5?'...':''}`;
+}
+function cellRightClick(e,r,c){e.preventDefault();selectedCells.clear();selectedCells.add(r+','+c);selectedCell={r,c};updateSelectLabel();renderSpreadsheet();openFormatPanel();}
 function cellEdited(r,c,val){const key=r+','+c;if(!ssData[key])ssData[key]={value:'',style:{bold:false,size:11,bg:'#fff',color:'#000',halign:'left',border:'none'}};ssData[key].value=val;}
 
 function findMerge(r,c){return ssMerges.find(m=>r>=m.r1&&r<=m.r2&&c>=m.c1&&c<=m.c2)}
@@ -407,32 +421,27 @@ function delRow(){if(ssRows<=1)return;for(let c=0;c<ssCols;c++)delete ssData[(ss
 function delCol(){if(ssCols<=1)return;for(let r=0;r<ssRows;r++)delete ssData[r+','+(ssCols-1)];ssMerges=ssMerges.filter(m=>m.c2<ssCols-1);ssCols--;renderSpreadsheet();updateMappings()}
 
 function mergeSelected(){
-  if(!selectedCell)return;
-  let r1=selectedCell.r, c1=selectedCell.c;
-  let r2=r1, c2=c1;
-  // 有 Shift 范围 → 合并矩形
-  if(rangeEnd){
-    r1=Math.min(selectedCell.r,rangeEnd.r);r2=Math.max(selectedCell.r,rangeEnd.r);
-    c1=Math.min(selectedCell.c,rangeEnd.c);c2=Math.max(selectedCell.c,rangeEnd.c);
-  }else{
-    // 无范围 → 向右合并一格
-    c2=c1+1;if(c2>=ssCols)return;
-  }
+  const arr=[...selectedCells].map(k=>k.split(',').map(Number));
+  if(arr.length<2)return;
+  const rows=arr.map(a=>a[0]), cols=arr.map(a=>a[1]);
+  const r1=Math.min(...rows),r2=Math.max(...rows),c1=Math.min(...cols),c2=Math.max(...cols);
   if(ssMerges.some(m=>!(r2<m.r1||r1>m.r2||c2<m.c1||c1>m.c2)))return;
   ssMerges.push({r1,c1,r2,c2});
-  selectedCell=null;rangeEnd=null;
-  renderSpreadsheet();
+  selectedCells.clear();selectedCell=null;
+  updateSelectLabel();renderSpreadsheet();
 }
 function unmergeSelected(){
-  if(!selectedCell)return;
-  ssMerges=ssMerges.filter(m=>!(m.r1===selectedCell.r&&m.c1===selectedCell.c));
-  renderSpreadsheet();
+  const sel=[...selectedCells];
+  if(!sel.length)return;
+  const [r,c]=sel[0].split(',').map(Number);
+  ssMerges=ssMerges.filter(m=>!(m.r1<=r&&m.r2>=r&&m.c1<=c&&m.c2>=c));
+  selectedCells.clear();selectedCell=null;
+  updateSelectLabel();renderSpreadsheet();
 }
-
 function openFormatPanel(){
-  if(!selectedCell)return;
-  const key=selectedCell.r+','+selectedCell.c, d=ssData[key];
-  if(!d)return;
+  const sel=[...selectedCells];if(!sel.length)return;
+  const [r,c]=sel[0].split(',').map(Number);
+  const key=r+','+c, d=ssData[key];if(!d)return;
   const s=d.style||{};
   $('#fmtBold').checked=!!s.bold;
   $('#fmtSize').value=s.size||11;
@@ -443,10 +452,9 @@ function openFormatPanel(){
   document.getElementById('formatModal').classList.remove('hidden');
 }
 function applyFormat(){
-  if(!selectedCell)return;
-  const key=selectedCell.r+','+selectedCell.c, d=ssData[key];
-  if(!d)return;
-  d.style={bold:$('#fmtBold').checked,size:parseInt($('#fmtSize').value)||11,bg:$('#fmtBg').value,color:$('#fmtColor').value,halign:$('#fmtHAlign').value,border:$('#fmtBorder').value};
+  const sel=[...selectedCells];if(!sel.length)return;
+  const newStyle={bold:$('#fmtBold').checked,size:parseInt($('#fmtSize').value)||11,bg:$('#fmtBg').value,color:$('#fmtColor').value,halign:$('#fmtHAlign').value,border:$('#fmtBorder').value};
+  sel.forEach(key=>{if(ssData[key])ssData[key].style=newStyle});
   document.getElementById('formatModal').classList.add('hidden');
   renderSpreadsheet();
 }
