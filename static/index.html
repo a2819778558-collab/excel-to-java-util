@@ -387,10 +387,12 @@ function renderSpreadsheet(){
 
 function cellClicked(r,c){
   const key=r+','+c;
-  selectedCell={r,c};
+  const changed=!selectedCells.has(key)||selectedCells.size!==1;
+  selectedCells.clear();
   selectedCells.add(key);
+  selectedCell={r,c};
   updateSelectLabel();
-  renderSpreadsheet();
+  if(changed)renderSpreadsheet();
 }
 // Cmd/Ctrl+点击 → 追加/取消选中
 document.addEventListener('click',function(e){
@@ -399,6 +401,7 @@ document.addEventListener('click',function(e){
   if(!td)return;
   e.preventDefault(); e.stopPropagation();
   const r=parseInt(td.dataset.r),c=parseInt(td.dataset.c),key=r+','+c;
+  const changed=selectedCells.has(key);
   if(selectedCells.has(key)) selectedCells.delete(key);
   else selectedCells.add(key);
   selectedCell={r,c};
